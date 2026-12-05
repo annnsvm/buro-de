@@ -417,6 +417,15 @@ model UserCourseAccess {
   trialEndsAt    DateTime?            @map("trial_ends_at")
   subscriptionId String?              @map("subscription_id")
   paymentId      String?              @map("payment_id")
+  /**
+   * When a teacher opened this course by hand, rather than it being paid for.
+   *
+   * `accessType` stays `purchase`, because that is what the access *is* - the whole course,
+   * with nothing withheld - and every place that reads it keeps working untouched. But the
+   * student list has to tell the two apart: marking a hand-granted course as "bought" would
+   * put people who never paid into the sales figures.
+   */
+  grantedByTeacherAt DateTime?         @map("granted_by_teacher_at")
   createdAt      DateTime             @default(now()) @map("created_at")
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)

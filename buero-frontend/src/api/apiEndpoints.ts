@@ -26,6 +26,12 @@ export const API_ENDPOINTS = {
     reorder: '/courses/reorder',
     structure: (id: string) => `/courses/${id}/structure`,
   },
+  students: {
+    list: '/students',
+    grantAccess: '/students/access',
+    revokeAccess: (userId: string, courseId: string) =>
+      `/students/${userId}/access/${courseId}`,
+  },
   courseMaterials: {
     list: (courseId: string, moduleId: string) =>
       `/courses/${courseId}/modules/${moduleId}/materials`,

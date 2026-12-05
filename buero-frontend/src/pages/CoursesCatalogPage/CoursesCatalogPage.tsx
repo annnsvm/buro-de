@@ -17,6 +17,9 @@ import {
 } from '@/features/courses-catalog/catalogSections';
 
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { Container } from '@/components/layout';
+import { ROUTES } from '@/helpers/routes';
 
 import { useAppDispatch, useAppSelector } from '@/redux/hooks';
 import {
@@ -211,6 +214,23 @@ const CoursesCatalogPage: FC = () => {
           />
         }
       />
+
+      {/**
+       * The teacher's way to her other screen, put here because this is the page she
+       * actually starts from - the catalogue, with the course cards and "create a course".
+       * It is also in the course editor's own header, but that is two clicks further in,
+       * inside one course, and there is no menu for the teacher anywhere on the site.
+       */}
+      {isTeacher ? (
+        <Container className="flex justify-end pt-6 md:px-20">
+          <Link
+            to={ROUTES.TEACHER_STUDENTS}
+            className="inline-flex items-center rounded-full bg-[var(--color-primary)] px-5 py-2.5 text-base font-semibold text-[var(--color-text-on-accent)] transition-colors hover:bg-[var(--color-primary-hover)]"
+          >
+            Студенти
+          </Link>
+        </Container>
+      ) : null}
 
       <div ref={coursesAnchorRef} className="scroll-mt-24">
         {showCatalogGridSkeleton ? (
