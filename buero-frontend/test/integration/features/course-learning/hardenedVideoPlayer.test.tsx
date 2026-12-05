@@ -123,6 +123,16 @@ const draw = (overrides: Partial<Parameters<typeof HardenedYouTubePlayer>[0]> = 
     { preloadedState: STUDENT },
   );
 
+/**
+ * The stand-in fullscreen, reached the only way that is left where the browser has no
+ * `requestFullscreen`: the player's own keyboard shortcut. The button is not drawn there,
+ * because stretching a div over the page is not what a fullscreen button promises.
+ */
+const pressF = async (shell: HTMLElement) => {
+  shell.focus();
+  await userEvent.keyboard('f');
+};
+
 describe('the way out to YouTube', () => {
   /**
    * The load-bearing one. YouTube draws its title bar - and the "Watch on YouTube" link in
@@ -307,16 +317,26 @@ describe('on a phone', () => {
   });
 
   /**
-   * iPhone Safari has no `requestFullscreen` for an ordinary element, and a YouTube embed
-   * is an iframe rather than a `<video>`, so there is nothing native to ask. The call was
-   * written optionally, so the button did nothing at all and said nothing about it.
+   * No button here at all. iPhone Safari has no `requestFullscreen` for an ordinary
+   * element, and a YouTube embed is an iframe rather than a `<video>`, so there is
+   * nothing native to ask - all the button could do was stretch a div over the page,
+   * leaving Safari's own bar on screen and refusing to turn with the phone, which is
+   * what students complained about. Play hands the video to the system player instead.
    */
-  it('covers the page itself when the browser cannot', async () => {
+  it('offers no fullscreen button it could only fake', async () => {
     draw();
-    const shell = await screen.findByTestId('hardened-video');
+    await screen.findByTestId('hardened-video');
     expect(Element.prototype.requestFullscreen).toBeUndefined();
 
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
+    expect(screen.queryByTestId('hardened-video-fullscreen')).not.toBeInTheDocument();
+  });
+
+  /** The stand-in itself is still there, for a keyboard on a browser without the API. */
+  it('still covers the page when asked by keyboard', async () => {
+    draw();
+    const shell = await screen.findByTestId('hardened-video');
+
+    await pressF(shell);
 
     expect(shell.className).toContain('fixed');
     expect(shell.style.height).toBe('100dvh');
@@ -326,34 +346,31 @@ describe('on a phone', () => {
     draw();
     const shell = await screen.findByTestId('hardened-video');
 
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
+    await pressF(shell);
+    await pressF(shell);
 
     expect(shell.className).not.toContain('fixed');
-  });
-
-  it('says which way the button goes', async () => {
-    draw();
-    const button = screen.getByTestId('hardened-video-fullscreen');
-    expect(button).toHaveAttribute('aria-label', 'На весь екран');
-
-    await userEvent.click(button);
-
-    expect(button).toHaveAttribute('aria-label', 'Вийти з повного екрана');
   });
 });
 
 describe('where the browser does have fullscreen', () => {
-  /** Preferred when it exists, because it hides the browser's own chrome as well. */
-  it('asks the browser rather than covering the page', async () => {
+  const withFullscreenApi = async (run: (request: ReturnType<typeof vi.fn>) => Promise<void>) => {
     const request = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(Element.prototype, 'requestFullscreen', {
       configurable: true,
       writable: true,
       value: request,
     });
-
     try {
+      await run(request);
+    } finally {
+      delete (Element.prototype as { requestFullscreen?: unknown }).requestFullscreen;
+    }
+  };
+
+  /** Preferred when it exists, because it hides the browser's own chrome as well. */
+  it('asks the browser rather than covering the page', async () => {
+    await withFullscreenApi(async (request) => {
       draw();
       const shell = await screen.findByTestId('hardened-video');
 
@@ -361,9 +378,50 @@ describe('where the browser does have fullscreen', () => {
 
       expect(request).toHaveBeenCalled();
       expect(shell.className).not.toContain('fixed');
-    } finally {
-      delete (Element.prototype as { requestFullscreen?: unknown }).requestFullscreen;
-    }
+    });
+  });
+
+  /** And here the button is worth drawing, because it does the real thing. */
+  it('draws the button', async () => {
+    await withFullscreenApi(async () => {
+      draw();
+      await screen.findByTestId('hardened-video');
+
+      expect(screen.getByTestId('hardened-video-fullscreen')).toBeInTheDocument();
+    });
+  });
+
+  /**
+   * The label follows the browser, not the press. Asking for fullscreen can be refused,
+   * and the way out of it - Escape, the system gesture - never goes through our button
+   * at all, so the only honest source is `fullscreenchange`.
+   */
+  it('says which way the button goes, following the browser', async () => {
+    await withFullscreenApi(async () => {
+      draw();
+      const shell = await screen.findByTestId('hardened-video');
+      const button = screen.getByTestId('hardened-video-fullscreen');
+      expect(button).toHaveAttribute('aria-label', 'На весь екран');
+
+      await userEvent.click(button);
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get: () => shell,
+      });
+      document.dispatchEvent(new Event('fullscreenchange'));
+
+      await waitFor(() =>
+        expect(button).toHaveAttribute('aria-label', 'Вийти з повного екрана'),
+      );
+
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get: () => null,
+      });
+      document.dispatchEvent(new Event('fullscreenchange'));
+
+      await waitFor(() => expect(button).toHaveAttribute('aria-label', 'На весь екран'));
+    });
   });
 });
 
@@ -564,7 +622,7 @@ describe('covering a phone screen', () => {
     draw();
     const shell = await screen.findByTestId('hardened-video');
 
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
+    await pressF(shell);
 
     expect(shell.style.height).toBe('100dvh');
     expect(shell.style.width).toBe('100dvw');
@@ -580,7 +638,7 @@ describe('covering a phone screen', () => {
     draw();
     const shell = await screen.findByTestId('hardened-video');
 
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
+    await pressF(shell);
 
     expect(shell.style.transform).toBe('');
   });
@@ -588,20 +646,19 @@ describe('covering a phone screen', () => {
   /** Otherwise a drag on the seek bar scrolls the lesson behind the video. */
   it('holds the page behind it still', async () => {
     draw();
-    await screen.findByTestId('hardened-video');
+    const shell = await screen.findByTestId('hardened-video');
 
-    await userEvent.click(screen.getByTestId('hardened-video-fullscreen'));
+    await pressF(shell);
 
     expect(document.body.style.overflow).toBe('hidden');
   });
 
   it('gives the page back when it is closed', async () => {
     draw();
-    await screen.findByTestId('hardened-video');
-    const button = screen.getByTestId('hardened-video-fullscreen');
+    const shell = await screen.findByTestId('hardened-video');
 
-    await userEvent.click(button);
-    await userEvent.click(button);
+    await pressF(shell);
+    await pressF(shell);
 
     expect(document.body.style.overflow).not.toBe('hidden');
   });

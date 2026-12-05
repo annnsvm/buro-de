@@ -160,6 +160,23 @@ export const canSetVolume = (): boolean => {
   }
 };
 
+/**
+ * Whether the browser will give fullscreen to an ordinary element.
+ *
+ * Asked of the browser rather than of the user agent string, for the same reason as the
+ * volume above. iPhone Safari answers no: there fullscreen belongs to `<video>` alone,
+ * through `webkitEnterFullscreen()`, and our video sits inside YouTube's cross-origin
+ * iframe where that method cannot be reached.
+ *
+ * Which is why the lesson video is handed to the system player on play (`playsinline: 0`
+ * above) and why no fullscreen button is drawn where the answer is no. All such a button
+ * could do there is stretch a div over the page: Safari's address bar still on screen,
+ * no turning with the phone. Pressing play is the better route and it is always there.
+ */
+export const canGoFullscreen = (): boolean =>
+  typeof document !== 'undefined' &&
+  typeof document.documentElement?.requestFullscreen === 'function';
+
 /** Keeps a level inside the range the player accepts, whatever the input hands over. */
 export const clampVolume = (value: number): number => {
   if (!Number.isFinite(value)) return DEFAULT_VOLUME;

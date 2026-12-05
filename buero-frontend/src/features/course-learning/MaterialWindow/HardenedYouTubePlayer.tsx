@@ -12,6 +12,7 @@ import {
   PLAYBACK_RATES,
   WATERMARK_MOVE_INTERVAL_MS,
   YOUTUBE_NOCOOKIE_HOST,
+  canGoFullscreen,
   canSetVolume,
   clampVolume,
   formatClock,
@@ -85,6 +86,13 @@ const HardenedYouTubePlayer: React.FC<HardenedYouTubePlayerProps> = ({
    * one. The mute button stays, because muting does still work.
    */
   const [volumeIsAdjustable] = useState(() => canSetVolume());
+  /**
+   * Asked once, for the same reason as the volume: on iPhone the only honest answer is
+   * not to draw the control at all. There, play hands the video to the system player,
+   * which is a real fullscreen that turns with the phone - this button could only have
+   * stretched a div over the page, under Safari's own bar.
+   */
+  const [fullscreenIsOffered] = useState(() => canGoFullscreen());
   const [rate, setRate] = useState(1);
   const [elapsed, setElapsed] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -599,19 +607,21 @@ const HardenedYouTubePlayer: React.FC<HardenedYouTubePlayerProps> = ({
               {rate}x
             </button>
 
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className={BTN}
-              data-testid="hardened-video-fullscreen"
-              aria-label={
-                expanded
-                  ? t('coursePage.videoExitFullscreen')
-                  : t('coursePage.videoFullscreen')
-              }
-            >
-              {expanded ? <Minimize className="h-4 w-4" aria-hidden /> : <Maximize className="h-4 w-4" aria-hidden />}
-            </button>
+            {fullscreenIsOffered ? (
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className={BTN}
+                data-testid="hardened-video-fullscreen"
+                aria-label={
+                  expanded
+                    ? t('coursePage.videoExitFullscreen')
+                    : t('coursePage.videoFullscreen')
+                }
+              >
+                {expanded ? <Minimize className="h-4 w-4" aria-hidden /> : <Maximize className="h-4 w-4" aria-hidden />}
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
