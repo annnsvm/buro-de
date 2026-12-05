@@ -18,6 +18,7 @@ const CoursesCatalogPage = lazy(() => import('../pages/CoursesCatalogPage/Course
 const MyLearningPage = lazy(() => import('../pages/MyLearningPage/MyLearningPage'));
 const CoursePage = lazy(() => import('../pages/CoursePage/CoursePage'));
 const CourseManagmentPage = lazy(() => import('../pages/CourseManagmentPage/CourseManagmentPage'));
+const TeacherStudentsPage = lazy(() => import('../pages/TeacherStudentsPage/TeacherStudentsPage'));
 const VocabularyPage = lazy(() => import('../pages/VocabularyPage/VocabularyPage'));
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage/NotFoundPage'));
 const PrivacyPolicyPage = lazy(() => import('../pages/PrivacyPolicyPage/PrivacyPolicyPage'));
@@ -62,6 +63,14 @@ export const router = createBrowserRouter([
             element: (
               <PrivateGuard>
                 <CourseManagmentPage />
+              </PrivateGuard>
+            ),
+          },
+          {
+            path: ROUTES.TEACHER_STUDENTS,
+            element: (
+              <PrivateGuard>
+                <TeacherStudentsPage />
               </PrivateGuard>
             ),
           },

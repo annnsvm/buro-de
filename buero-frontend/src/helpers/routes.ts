@@ -3,6 +3,7 @@ export const ROUTES = Object.freeze({
   PURCHES_SUCCESS: '/purchase/success',
   PURCHES_CANCEL: '/purchase/cancel',
   COURSE_MANAGEMENT: '/course-management',
+  TEACHER_STUDENTS: '/teacher/students',
   TEACHER_COURSES_CREATE: '/teacher/courses/create',
   TEACHER_COURSES_EDIT: '/teacher/courses/:courseId/edit',
   TEACHER_COURSE: '/teacher/courses/',

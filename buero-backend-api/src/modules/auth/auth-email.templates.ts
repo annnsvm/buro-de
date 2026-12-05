@@ -272,6 +272,68 @@ export function buildPurchaseEmail(opts: {
 }
 
 /**
+ * A course opened by hand, with no payment behind it.
+ *
+ * Deliberately not the purchase letter. That one says "your payment went through" and
+ * prints an amount, which to someone who was given the course reads either as a mistake or
+ * as a bill - and the one question they would write in to ask is whether they owe anything.
+ * So this one says who opened it and that there is nothing to pay.
+ */
+export function buildCourseGrantedEmail(opts: {
+  name?: string | null;
+  courseTitle: string;
+  courseUrl: string;
+  locale: EmailLocale;
+  logoUrl: string;
+  siteUrl: string;
+}): { subject: string; html: string; text: string } {
+  const locale = opts.locale;
+  const name = greetingName(opts.name, locale);
+  const title = locale === "uk" ? "Курс відкрито" : "Your course is open";
+  const subject =
+    locale === "uk"
+      ? `${opts.courseTitle} - курс відкрито`
+      : `${opts.courseTitle} - your course is open`;
+  const intro =
+    locale === "uk"
+      ? `Привіт, ${name}! Курс «${opts.courseTitle}» відкрито для вас - він уже у вашому навчанні.`
+      : `Hi ${name}! "${opts.courseTitle}" has been opened for you and is now in your learning.`;
+  const free =
+    locale === "uk"
+      ? "Платити нічого не треба - доступ відкрито викладачем."
+      : "There is nothing to pay - your teacher opened it for you.";
+  const cta = locale === "uk" ? "Почати навчання" : "Start learning";
+  const keeps =
+    locale === "uk"
+      ? "Доступ безстроковий: курс лишається з вами, і повертатися до нього можна скільки завгодно."
+      : "The course stays with you - there is no time limit, and you can come back to it as often as you like.";
+  const footerNote =
+    locale === "uk"
+      ? "Ти отримав цей лист, бо тобі відкрили курс на Büro.de."
+      : "You received this email because a course was opened for you on Büro.de.";
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
+    <p style="margin:16px 0;padding:14px 18px;background:${BRAND.soft};border-radius:12px;font-size:15px;color:${BRAND.ink};">${escapeHtml(free)}</p>
+    <p style="margin:22px 0;"><a href="${escapeHtml(opts.courseUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${BRAND.coral};color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>
+    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(keeps)}</p>
+  `;
+
+  return {
+    subject,
+    html: layout({
+      logoUrl: opts.logoUrl,
+      title,
+      bodyHtml,
+      siteUrl: opts.siteUrl,
+      footerNote,
+      locale,
+    }),
+    text: [title, "", intro, free, "", cta + ": " + opts.courseUrl, "", keeps].join("\n"),
+  };
+}
+
+/**
  * The money went back, so the course closed.
  *
  * Sent because the alternative is a course quietly vanishing from "My learning", which reads
