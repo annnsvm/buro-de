@@ -9,11 +9,17 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
 import type { CourseAccessResponseDto } from "./dto/course-access-response.dto";
 import { CreateCheckoutDto } from "./dto/create-checkout.dto";
-import { SyncCheckoutDto } from "./dto/sync-checkout.dto";
+import {
+  SyncCheckoutDto,
+  type SyncCheckoutResult,
+} from "./dto/sync-checkout.dto";
 import {
   PAYMENT_STATUS,
   PaymentFulfillmentService,
 } from "./payment-fulfillment.service";
+
+/** Довгі User-Agent бувають, але зберігати більше немає сенсу. */
+const USER_AGENT_MAX_LENGTH = 512;
 
 @Injectable()
 export class SubscriptionsService {
@@ -28,6 +34,8 @@ export class SubscriptionsService {
   async createCheckoutSession(
     userId: string,
     dto: CreateCheckoutDto,
+    /** Заголовок запиту студента. Meta вимагає його для подій website. */
+    userAgent?: string,
   ): Promise<{ url: string; order_reference: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -85,6 +93,14 @@ export class SubscriptionsService {
         amount: price,
         currency: currency.toLowerCase(),
         status: PAYMENT_STATUS.pending,
+        /**
+         * Знімається тут, бо це останній момент, коли студент розмовляє з нами
+         * напряму. Далі він іде на WayForPay, а підтвердження оплати приходить
+         * із їхніх серверів - без його cookie й без його браузера.
+         */
+        fbp: dto.fbp ?? null,
+        fbc: dto.fbc ?? null,
+        clientUserAgent: userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
       },
     });
 
@@ -123,7 +139,7 @@ export class SubscriptionsService {
   async syncCheckout(
     userId: string,
     dto: SyncCheckoutDto,
-  ): Promise<{ ok: boolean; status: string }> {
+  ): Promise<SyncCheckoutResult> {
     const payment = await this.prisma.payment.findUnique({
       where: { orderReference: dto.order_reference },
       select: { id: true, userId: true, status: true },
@@ -134,7 +150,7 @@ export class SubscriptionsService {
 
     if (payment.status === PAYMENT_STATUS.paid) {
       await this.fulfillment.markPaid({ orderReference: dto.order_reference });
-      return { ok: true, status: PAYMENT_STATUS.paid };
+      return this.paidResult(dto.order_reference);
     }
 
     const result = await this.wayForPay.checkStatus(dto.order_reference);
@@ -145,7 +161,7 @@ export class SubscriptionsService {
         amount: result.amount != null ? Number(result.amount) : undefined,
         currency: result.currency,
       });
-      return { ok: true, status: PAYMENT_STATUS.paid };
+      return this.paidResult(dto.order_reference);
     }
 
     if (this.wayForPay.isPendingStatus(result.transactionStatus)) {
@@ -154,6 +170,29 @@ export class SubscriptionsService {
 
     await this.fulfillment.markFailed(dto.order_reference, result.reason);
     return { ok: false, status: PAYMENT_STATUS.failed };
+  }
+
+  /**
+   * Оплачено - і, якщо цю оплату ще нікому не звітували, дані для події Purchase.
+   *
+   * `purchase` приходить рівно один раз на замовлення: далі claimPurchaseReport
+   * віддає null, тож перезавантаження сторінки успіху вже нічого не надсилає.
+   * Суму й валюту беремо з платежу, а не з того, що сказав браузер.
+   */
+  private async paidResult(orderReference: string): Promise<SyncCheckoutResult> {
+    const purchase = await this.fulfillment.claimPurchaseReport(orderReference);
+
+    return {
+      ok: true,
+      status: PAYMENT_STATUS.paid,
+      ...(purchase && {
+        purchase: {
+          value: purchase.value,
+          currency: purchase.currency,
+          order_reference: purchase.orderReference,
+        },
+      }),
+    };
   }
 
   async getMyCourseAccess(

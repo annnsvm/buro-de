@@ -476,6 +476,21 @@ model Payment {
   amount         Decimal  @db.Decimal(10, 2)
   currency       String
   status         String
+  /// Коли подію Purchase віддали браузеру для Meta Ads. Проставляється один раз
+  /// на замовлення, тож перезавантаження сторінки успіху не шле її вдруге.
+  purchaseReportedAt DateTime? @map("purchase_reported_at")
+  /// Коли ту саму подію надіслали в Meta з сервера (Conversions API). Окремий
+  /// лічильник від браузерного: обидві події шлються навмисно, Meta склеює їх
+  /// за event_id, і кожна має свою гарантію "рівно один раз".
+  capiReportedAt DateTime? @map("capi_reported_at")
+  /// Cookie Meta із браузера студента, зняті в момент створення оплати.
+  /// Webhook приходить із серверів WayForPay, де жодних cookie студента немає,
+  /// тож без цього серверна подія не має за що зачепитися. Не хешуються.
+  fbp String? @map("fbp")
+  fbc String? @map("fbc")
+  /// User-Agent студента з запиту на створення оплати. Meta вимагає його для
+  /// подій з action_source "website". IP навмисно не зберігаємо.
+  clientUserAgent String? @map("client_user_agent")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
