@@ -2,6 +2,7 @@ import { createBrowserRouter, Outlet } from 'react-router-dom';
 import { lazy } from 'react';
 
 import { ROUTES } from '../helpers/routes';
+import MetaPixelPageViews from '../analytics/MetaPixelPageViews';
 import { ModalProvider } from '../components/modal';
 import SharedLayout from '../components/layout/SharedLayout/SharedLayout';
 import PrivateGuard from '../components/guards/PrivateGuard/PrivateGuard';
@@ -32,6 +33,8 @@ export const router = createBrowserRouter([
     path: '/',
     element: (
       <ModalProvider>
+        {/* Mounted above every page, so it survives each move between them. */}
+        <MetaPixelPageViews />
         <Outlet />
       </ModalProvider>
     ),
