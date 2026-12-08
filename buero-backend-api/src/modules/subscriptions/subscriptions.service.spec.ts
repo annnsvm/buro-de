@@ -32,6 +32,7 @@ describe("SubscriptionsService", () => {
     markPaid: jest.Mock;
     markFailed: jest.Mock;
     reconcilePendingForUser: jest.Mock;
+    claimPurchaseReport: jest.Mock;
   };
 
   const userId = "11111111-1111-1111-1111-111111111111";
@@ -91,6 +92,8 @@ describe("SubscriptionsService", () => {
       markPaid: jest.fn(),
       markFailed: jest.fn(),
       reconcilePendingForUser: jest.fn(),
+      /** Nothing left to report unless a test says otherwise. */
+      claimPurchaseReport: jest.fn().mockResolvedValue(null),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -319,6 +322,135 @@ describe("SubscriptionsService", () => {
       expect(result).toEqual({ ok: true, status: "paid" });
       expect(wayForPay.checkStatus).not.toHaveBeenCalled();
       expect(fulfillment.markPaid).toHaveBeenCalledWith({ orderReference });
+    });
+  });
+
+  /**
+   * What the success page is told to send to Meta Ads.
+   *
+   * The page cannot work the purchase out for itself: it knows the orderReference from the
+   * address bar and nothing else, and the address bar is not evidence that money moved.
+   * So `purchase` in this reply is both the numbers and the permission, and it is here at
+   * most once per order.
+   */
+  describe("syncCheckout and the Purchase event", () => {
+    const syncDto = { order_reference: orderReference };
+
+    const arrangeApproved = () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: "pay-1",
+        userId,
+        status: "pending",
+      });
+      wayForPay.checkStatus.mockResolvedValue({
+        transactionStatus: "Approved",
+        amount: 69,
+        currency: "EUR",
+      });
+      wayForPay.isApproved.mockReturnValue(true);
+    };
+
+    const arrangeAlreadyPaid = () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: "pay-1",
+        userId,
+        status: "paid",
+      });
+    };
+
+    const purchase = {
+      value: 69,
+      currency: "EUR",
+      orderReference,
+    };
+
+    it("passes the purchase on when WayForPay has just approved it", async () => {
+      arrangeApproved();
+      fulfillment.claimPurchaseReport.mockResolvedValue(purchase);
+
+      const result = await service.syncCheckout(userId, syncDto);
+
+      expect(result).toEqual({
+        ok: true,
+        status: "paid",
+        purchase: { value: 69, currency: "EUR", order_reference: orderReference },
+      });
+    });
+
+    /** The usual order of events: the callback confirmed it before the student got back. */
+    it("passes it on for a payment the callback had already confirmed", async () => {
+      arrangeAlreadyPaid();
+      fulfillment.claimPurchaseReport.mockResolvedValue(purchase);
+
+      const result = await service.syncCheckout(userId, syncDto);
+
+      expect(result.purchase).toEqual({
+        value: 69,
+        currency: "EUR",
+        order_reference: orderReference,
+      });
+    });
+
+    /** A refresh, a second tab, or the same link opened again next week. */
+    it("says nothing about a purchase that was already reported", async () => {
+      arrangeAlreadyPaid();
+      fulfillment.claimPurchaseReport.mockResolvedValue(null);
+
+      const result = await service.syncCheckout(userId, syncDto);
+
+      expect(result).toEqual({ ok: true, status: "paid" });
+      expect(result.purchase).toBeUndefined();
+    });
+
+    it("reports nothing while the payment is still being processed", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: "pay-1",
+        userId,
+        status: "pending",
+      });
+      wayForPay.checkStatus.mockResolvedValue({
+        transactionStatus: "InProcessing",
+      });
+      wayForPay.isApproved.mockReturnValue(false);
+      wayForPay.isPendingStatus.mockReturnValue(true);
+
+      const result = await service.syncCheckout(userId, syncDto);
+
+      expect(result).toEqual({ ok: false, status: "pending" });
+      expect(fulfillment.claimPurchaseReport).not.toHaveBeenCalled();
+    });
+
+    it("reports nothing for a declined payment", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: "pay-1",
+        userId,
+        status: "pending",
+      });
+      wayForPay.checkStatus.mockResolvedValue({
+        transactionStatus: "Declined",
+        reason: "Insufficient funds",
+      });
+      wayForPay.isApproved.mockReturnValue(false);
+      wayForPay.isPendingStatus.mockReturnValue(false);
+
+      const result = await service.syncCheckout(userId, syncDto);
+
+      expect(result).toEqual({ ok: false, status: "failed" });
+      expect(fulfillment.claimPurchaseReport).not.toHaveBeenCalled();
+    });
+
+    /** Someone else's orderReference typed into the address bar buys them nothing. */
+    it("reports nothing for an order that is not the caller's", async () => {
+      prisma.payment.findUnique.mockResolvedValue({
+        id: "pay-1",
+        userId: "someone-else",
+        status: "paid",
+      });
+
+      await expect(
+        service.syncCheckout(userId, syncDto),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(fulfillment.claimPurchaseReport).not.toHaveBeenCalled();
     });
   });
 

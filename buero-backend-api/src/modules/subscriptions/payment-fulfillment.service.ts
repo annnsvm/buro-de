@@ -7,6 +7,7 @@ import {
   buildRefundEmail,
 } from "../auth/auth-email.templates";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
+import { MetaConversionsService } from "../meta-ads/meta-conversions.service";
 
 export const PAYMENT_STATUS = {
   pending: "pending",
@@ -31,6 +32,7 @@ export class PaymentFulfillmentService {
     private readonly prisma: PrismaService,
     private readonly wayForPay: WayForPayService,
     private readonly mailer: MailerService,
+    private readonly metaAds: MetaConversionsService,
   ) {}
 
   /**
@@ -171,6 +173,7 @@ export class PaymentFulfillmentService {
      */
     if (needsStatusUpdate) {
       await this.announcePurchase(payment.id, payment.userId, courseId);
+      await this.reportPurchaseToAds(payment.id);
     }
 
     return { granted: true };
@@ -286,6 +289,142 @@ export class PaymentFulfillmentService {
         }`,
       );
     }
+  }
+
+  /**
+   * Tells Meta Ads about the sale from here, the moment WayForPay confirms it.
+   *
+   * This is the half of the reporting that cannot be blocked. The pixel in the browser
+   * reports the same purchase and is the better signal when it arrives, but it is lost
+   * whenever the student closes the tab before the success page settles, blocks scripts,
+   * or is on an iPhone where Safari discards the cookies. Both carry the order reference
+   * as the event id, so Meta keeps one sale and not two.
+   *
+   * The claim comes first and is given back if the send fails, so a purchase is never
+   * recorded as reported when it was not. There is no automatic retry behind that yet:
+   * what a failure leaves is an empty column and a line in the log, which is a thing that
+   * can be found and fixed rather than a sale silently counted.
+   *
+   * Nothing here can break a payment. The course is already open by the time this runs,
+   * and every path returns rather than throws - including an unreachable Meta, which must
+   * not make WayForPay retry a fulfilment that has already happened.
+   */
+  private async reportPurchaseToAds(paymentId: string): Promise<void> {
+    if (!this.metaAds.isConfigured()) return;
+
+    try {
+      const claimed = await this.prisma.payment.updateMany({
+        where: { id: paymentId, capiReportedAt: null },
+        data: { capiReportedAt: new Date() },
+      });
+      if (claimed.count === 0) return;
+
+      const payment = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+        select: {
+          orderReference: true,
+          amount: true,
+          currency: true,
+          updatedAt: true,
+          fbp: true,
+          fbc: true,
+          clientUserAgent: true,
+          courseId: true,
+          user: { select: { email: true } },
+          course: { select: { title: true } },
+        },
+      });
+
+      if (!payment?.orderReference || !payment.user?.email) {
+        this.logger.warn(
+          `Payment ${paymentId} cannot be reported to Meta: no order reference or no email`,
+        );
+        await this.releaseAdsClaim(paymentId);
+        return;
+      }
+
+      const sent = await this.metaAds.sendPurchase({
+        orderReference: payment.orderReference,
+        /** The payment was just marked paid, so this is when the money was confirmed. */
+        paidAt: payment.updatedAt,
+        value: Number(payment.amount),
+        currency: payment.currency.toUpperCase(),
+        email: payment.user.email,
+        fbp: payment.fbp,
+        fbc: payment.fbc,
+        clientUserAgent: payment.clientUserAgent,
+        courseId: payment.courseId,
+        courseTitle: payment.course?.title ?? null,
+      });
+
+      if (!sent) await this.releaseAdsClaim(paymentId);
+    } catch (error) {
+      this.logger.error(
+        `Course is open but the sale was not reported to Meta for payment ${paymentId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      await this.releaseAdsClaim(paymentId);
+    }
+  }
+
+  /** Puts the claim back, so a failed report is not remembered as a sent one. */
+  private async releaseAdsClaim(paymentId: string): Promise<void> {
+    try {
+      await this.prisma.payment.updateMany({
+        where: { id: paymentId },
+        data: { capiReportedAt: null },
+      });
+    } catch {
+      /** Nothing further to do: the course is open and the log already says what failed. */
+    }
+  }
+
+  /**
+   * Claims the right to report this purchase to Meta Ads, once.
+   *
+   * Returns what the pixel needs the first time it is asked for a paid order, and null
+   * every time after - so a refresh of the success page, a second tab, the retry loop, or
+   * the student opening the same link again tomorrow all report nothing. Meta counts a
+   * purchase per event, not per order, so without this the campaign's revenue would grow
+   * every time somebody reloaded.
+   *
+   * The claim is the `updateMany` itself: `purchase_reported_at: null` in the filter means
+   * the database decides who was first, and two requests arriving together cannot both win.
+   * Checking the column and then writing it would let them.
+   *
+   * Nothing is reported for an order that is not paid. The amount and currency come from
+   * the payment row rather than from anything the browser said, and the currency is upper
+   * cased because that is the only form Meta reads as ISO 4217 - it is stored lower case.
+   */
+  async claimPurchaseReport(orderReference: string): Promise<{
+    value: number;
+    currency: string;
+    orderReference: string;
+  } | null> {
+    const claimed = await this.prisma.payment.updateMany({
+      where: {
+        orderReference,
+        status: PAYMENT_STATUS.paid,
+        purchaseReportedAt: null,
+      },
+      data: { purchaseReportedAt: new Date() },
+    });
+
+    if (claimed.count === 0) return null;
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { orderReference },
+      select: { amount: true, currency: true },
+    });
+
+    if (!payment) return null;
+
+    return {
+      value: Number(payment.amount),
+      currency: payment.currency.toUpperCase(),
+      orderReference,
+    };
   }
 
   /** Фіксує неуспішний платіж; доступ не змінюється. */

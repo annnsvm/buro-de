@@ -1,4 +1,11 @@
-import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -10,7 +17,11 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { CourseAccessResponseDto } from "./dto/course-access-response.dto";
 import { CreateCheckoutDto } from "./dto/create-checkout.dto";
-import { SyncCheckoutDto } from "./dto/sync-checkout.dto";
+import {
+  SyncCheckoutDto,
+  SyncCheckoutResultDto,
+  type SyncCheckoutResult,
+} from "./dto/sync-checkout.dto";
 import { SubscriptionsService } from "./subscriptions.service";
 
 @ApiTags("subscriptions")
@@ -52,8 +63,17 @@ export class SubscriptionsController {
   async createCheckoutSession(
     @CurrentUser("id") userId: string,
     @Body() body: CreateCheckoutDto,
+    /**
+     * Читається із запиту, а не з тіла: браузер надсилає його сам, і підставити
+     * чужий через поле у формі так не вийде.
+     */
+    @Headers("user-agent") userAgent?: string,
   ): Promise<{ url: string; order_reference: string }> {
-    return this.subscriptionsService.createCheckoutSession(userId, body);
+    return this.subscriptionsService.createCheckoutSession(
+      userId,
+      body,
+      userAgent,
+    );
   }
 
   @Post("sync-checkout")
@@ -65,21 +85,16 @@ export class SubscriptionsController {
   @ApiBody({ type: SyncCheckoutDto })
   @ApiResponse({
     status: 200,
-    description: "Результат синхронізації",
-    schema: {
-      type: "object",
-      properties: {
-        ok: { type: "boolean" },
-        status: { type: "string", example: "paid" },
-      },
-    },
+    description:
+      "Результат синхронізації. purchase присутнє рівно один раз на замовлення - для події Purchase у Meta Ads.",
+    type: SyncCheckoutResultDto,
   })
   @ApiResponse({ status: 401, description: "Не авторизовано" })
   @ApiResponse({ status: 404, description: "Платіж не знайдено" })
   async syncCheckout(
     @CurrentUser("id") userId: string,
     @Body() body: SyncCheckoutDto,
-  ): Promise<{ ok: boolean; status: string }> {
+  ): Promise<SyncCheckoutResult> {
     return this.subscriptionsService.syncCheckout(userId, body);
   }
 

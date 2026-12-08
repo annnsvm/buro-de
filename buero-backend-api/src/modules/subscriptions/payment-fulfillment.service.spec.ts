@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PrismaService } from "src/prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
+import { MetaConversionsService } from "../meta-ads/meta-conversions.service";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
 import { PaymentFulfillmentService } from "./payment-fulfillment.service";
 
@@ -30,6 +31,7 @@ describe("PaymentFulfillmentService", () => {
     isPendingStatus: jest.Mock;
   };
   let mailer: { send: jest.Mock; resolveLogo: jest.Mock; getSiteUrl: jest.Mock };
+  let metaAds: { isConfigured: jest.Mock; sendPurchase: jest.Mock };
 
   const userId = "11111111-1111-1111-1111-111111111111";
   const courseId = "22222222-2222-2222-2222-222222222222";
@@ -94,6 +96,12 @@ describe("PaymentFulfillmentService", () => {
       isPendingStatus: jest.fn((status: string) => status === "InProcessing"),
     };
 
+    /** On by default and accepting, so the reporting path is exercised, not skipped. */
+    metaAds = {
+      isConfigured: jest.fn(() => true),
+      sendPurchase: jest.fn().mockResolvedValue(true),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentFulfillmentService,
@@ -106,6 +114,7 @@ describe("PaymentFulfillmentService", () => {
           provide: MailerService,
           useValue: mailer as unknown as MailerService,
         },
+        { provide: MetaConversionsService, useValue: metaAds },
       ],
     }).compile();
 
@@ -345,6 +354,183 @@ describe("PaymentFulfillmentService", () => {
    * now was, so a purchase ended in silence and the course simply appeared for whoever
    * thought to go and look.
    */
+  /**
+   * Telling Meta Ads about the sale from the server, when WayForPay confirms it.
+   *
+   * This half exists because the browser half gets lost: a closed tab, an ad blocker, an
+   * iPhone that throws the cookies away. It runs on the one pass that turns the payment
+   * paid, in the same place as the receipt, and it has the same rule as the receipt - say
+   * it once. What it must never do is interfere with the payment itself.
+   */
+  describe("telling Meta Ads the sale happened", () => {
+    const paid = () =>
+      service.markPaid({ orderReference, amount: 30, currency: "EUR" });
+
+    /** The ads path reads more of the row than the receipt does; tell them apart. */
+    const wantsAdsFields = (args: { select?: Record<string, unknown> }) =>
+      Boolean(args.select?.orderReference);
+
+    beforeEach(() => {
+      prisma.payment.findUnique.mockImplementation(
+        (args: { select?: Record<string, unknown> }) => {
+          if (wantsAdsFields(args)) {
+            return Promise.resolve({
+              orderReference,
+              amount: 30,
+              currency: "eur",
+              updatedAt: new Date("2026-12-08T10:00:00.000Z"),
+              fbp: "fb.1.1699999999999.1234567890",
+              fbc: null,
+              clientUserAgent: "Mozilla/5.0 (iPhone)",
+              courseId,
+              user: { email: "anna@example.com" },
+              course: { title: "Deutsch A2.1" },
+            });
+          }
+          return Promise.resolve(
+            args.select
+              ? { amount: 30, currency: "eur" }
+              : { id: paymentId, userId, courseId, status: "pending" },
+          );
+        },
+      );
+    });
+
+    it("sends the sale, with the raw address and not a hash of it", async () => {
+      await paid();
+
+      expect(metaAds.sendPurchase).toHaveBeenCalledTimes(1);
+      /** Hashing belongs to the Meta service, which is where it is tested. */
+      expect(metaAds.sendPurchase.mock.calls[0][0]).toMatchObject({
+        orderReference,
+        value: 30,
+        currency: "EUR",
+        email: "anna@example.com",
+      });
+    });
+
+    it("passes on the cookies that were kept from the checkout", async () => {
+      await paid();
+
+      expect(metaAds.sendPurchase.mock.calls[0][0]).toMatchObject({
+        fbp: "fb.1.1699999999999.1234567890",
+        fbc: null,
+        clientUserAgent: "Mozilla/5.0 (iPhone)",
+      });
+    });
+
+    it("names the course, so the reports can be broken down by it", async () => {
+      await paid();
+
+      expect(metaAds.sendPurchase.mock.calls[0][0]).toMatchObject({
+        courseId,
+        courseTitle: "Deutsch A2.1",
+      });
+    });
+
+    /** The claim, so a repeated callback cannot report the same sale again. */
+    it("claims the report before sending it", async () => {
+      await paid();
+
+      const claim = prisma.payment.updateMany.mock.calls.find(
+        (call) => call[0]?.where?.capiReportedAt === null,
+      );
+      expect(claim).toBeDefined();
+      expect(claim?.[0].data.capiReportedAt).toBeInstanceOf(Date);
+    });
+
+    it("says nothing when the report was already claimed", async () => {
+      prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+    });
+
+    /**
+     * A failed send must leave the column empty. Recorded as sent, the sale would be
+     * missing from the campaign for good and nothing would ever say so.
+     */
+    it("gives the claim back when Meta would not take it", async () => {
+      metaAds.sendPurchase.mockResolvedValue(false);
+
+      await paid();
+
+      const released = prisma.payment.updateMany.mock.calls.filter(
+        (call) => call[0]?.data?.capiReportedAt === null,
+      );
+      expect(released.length).toBeGreaterThan(0);
+    });
+
+    it("gives the claim back when the send throws", async () => {
+      metaAds.sendPurchase.mockRejectedValue(new Error("ETIMEDOUT"));
+
+      await paid();
+
+      const released = prisma.payment.updateMany.mock.calls.filter(
+        (call) => call[0]?.data?.capiReportedAt === null,
+      );
+      expect(released.length).toBeGreaterThan(0);
+    });
+
+    /** The course is already open. An ad platform cannot be allowed to undo that. */
+    it("still opens the course when Meta cannot be reached", async () => {
+      metaAds.sendPurchase.mockRejectedValue(new Error("ETIMEDOUT"));
+
+      await expect(paid()).resolves.toEqual({ granted: true });
+      expect(prisma.userCourseAccess.upsert).toHaveBeenCalled();
+    });
+
+    it("touches nothing when the Conversions API is not set up", async () => {
+      metaAds.isConfigured.mockReturnValue(false);
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+      expect(
+        prisma.payment.updateMany.mock.calls.filter(
+          (call) => call[0]?.where?.capiReportedAt === null,
+        ),
+      ).toHaveLength(0);
+    });
+
+    /**
+     * The second confirmation of the same payment, which happens routinely: the webhook
+     * lands and then the student reaches the success page and the status is synced again.
+     */
+    it("says it once, however many times the payment is confirmed", async () => {
+      await paid();
+
+      prisma.payment.findUnique.mockImplementation(
+        (args: { select?: Record<string, unknown> }) => {
+          if (wantsAdsFields(args)) {
+            return Promise.resolve({
+              orderReference,
+              amount: 30,
+              currency: "eur",
+              updatedAt: new Date(),
+              fbp: null,
+              fbc: null,
+              clientUserAgent: null,
+              courseId,
+              user: { email: "anna@example.com" },
+              course: { title: "Deutsch A2.1" },
+            });
+          }
+          return Promise.resolve(
+            args.select
+              ? { amount: 30, currency: "eur" }
+              : { id: paymentId, userId, courseId, status: "paid" },
+          );
+        },
+      );
+
+      await paid();
+
+      expect(metaAds.sendPurchase).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("telling the student the course is open", () => {
     const paid = () =>
       service.markPaid({ orderReference, amount: 30, currency: "EUR" });

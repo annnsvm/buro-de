@@ -43,6 +43,19 @@ describe('the pixel in the page head', () => {
   it('falls back to the plain image when scripts are off', () => {
     expect(indexHtml).toContain(`facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`);
   });
+
+  /**
+   * That fallback is an img, and inside head a noscript element may hold only link, style
+   * and meta. Put there, it is invalid html and parse5 abandons the document - and parse5
+   * is what the prerender step reads index.html with, so the cost is not a warning but
+   * every prerendered page. It was in head when first written; this is why it moved.
+   */
+  it('keeps the no-script image out of the head, where it would be invalid', () => {
+    const head = indexHtml.slice(0, indexHtml.indexOf('</head>'));
+
+    expect(head).toContain(`fbq('init', '${PIXEL_ID}')`);
+    expect(head).not.toContain('facebook.com/tr?id=');
+  });
 });
 
 const drawTracker = () =>

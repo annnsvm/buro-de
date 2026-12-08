@@ -7,6 +7,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UserModule } from "./modules/user/user.module";
 import { WayForPayModule } from "./modules/wayforpay/wayforpay.module";
+import { MetaAdsModule } from "./modules/meta-ads/meta-ads.module";
 import { CoursesModule } from './modules/courses/courses.module';
 import { CourseModulesModule } from './modules/course-modules/course-modules.module';
 import { CourseMaterialsModule } from './modules/course-materials/course-materials.module';
@@ -46,6 +47,7 @@ import { StudentsModule } from "./modules/students/students.module";
     }),
     PrismaModule,
     WayForPayModule,
+    MetaAdsModule,
     HealthModule,
     CoursesModule,
     StudentsModule,

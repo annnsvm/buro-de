@@ -4,6 +4,7 @@ import { PurchaseCard } from '@/features/subscriptions';
 import { ROUTES } from '@/helpers/routes';
 import { ICON_NAMES } from '@/helpers/iconNames';
 import { subscriptionApi } from '@/api/subscriptionApi';
+import { trackPurchase } from '@/analytics/metaPixel';
 import {
   clearPendingOrderReference,
   readPendingOrderReference,
@@ -42,6 +43,24 @@ const SuccessPurchase: React.FC = () => {
     const run = async (attempt: number) => {
       try {
         const result = await subscriptionApi.syncCheckoutSession(orderReference);
+
+        /**
+         * Sent before the cancelled check, and on purpose.
+         *
+         * The server has already written down that this order was reported, so the
+         * permission is spent whether or not this component is still on screen. Bailing
+         * out first would lose the sale from the ad reports for good - and a student who
+         * clicks away the instant the page confirms is exactly the case this runs in.
+         * Nothing here touches React state, so it is safe after unmount.
+         */
+        if (result.purchase) {
+          trackPurchase({
+            value: result.purchase.value,
+            currency: result.purchase.currency,
+            orderReference: result.purchase.order_reference,
+          });
+        }
+
         if (cancelled) return;
 
         if (result.ok) {

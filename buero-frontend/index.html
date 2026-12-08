@@ -62,12 +62,18 @@
         fbq('track', 'PageView');
       }
     </script>
-    <noscript><img height="1" width="1" style="display:none"
-    src="https://www.facebook.com/tr?id=1734222881552943&ev=PageView&noscript=1"
-    /></noscript>
     <!-- End Meta Pixel Code -->
   </head>
   <body>
+    <!--
+      Meta Pixel, the no-script half. It belongs here rather than beside the script in the
+      head: inside head a noscript element may hold only link, style and meta, so an img
+      there is invalid and parse5 gives up on the whole document - which is the parser the
+      prerender step uses. It counts the same visit from here.
+    -->
+    <noscript><img height="1" width="1" style="display:none"
+      src="https://www.facebook.com/tr?id=1734222881552943&ev=PageView&noscript=1"
+      alt="" /></noscript>
     <div id="root"></div>
     <noscript>
       <h1>Büro.de - Learn German. Live German.</h1>

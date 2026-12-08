@@ -49,9 +49,26 @@ interface CheckoutSessionResponse {
   order_reference: string;
 }
 
+/**
+ * What the server will let us tell Meta Ads about this order.
+ *
+ * Present only in the one reply that first saw the payment confirmed, so a refresh of the
+ * success page, the poll that runs while WayForPay decides, or the same link opened again
+ * next week all come back without it. The permission is the field's presence; the page
+ * never decides for itself whether to send the event.
+ */
+interface SyncCheckoutPurchase {
+  value: number;
+  /** ISO 4217, upper case, as Meta requires it. */
+  currency: string;
+  /** Sent as the event id, so Meta drops a duplicate even if one gets through. */
+  order_reference: string;
+}
+
 interface SyncCheckoutResponse {
   ok: boolean;
   status: string;
+  purchase?: SyncCheckoutPurchase;
 }
 
 export type {
@@ -63,4 +80,5 @@ export type {
   CreateCheckoutSessionPayload,
   CheckoutSessionResponse,
   SyncCheckoutResponse,
+  SyncCheckoutPurchase,
 };
