@@ -5,7 +5,7 @@ import {
   GetMyPaymentsResponse,
   SyncCheckoutResponse,
 } from '@/types/api/subscriptionApi.types';
-import { readMetaCookies } from '@/analytics/metaPixel';
+import { consentForCheckout, readMetaCookies } from '@/analytics';
 import { apiInstance } from './apiInstance';
 import { API_ENDPOINTS } from './apiEndpoints';
 
@@ -40,6 +40,15 @@ export const subscriptionApi = {
         success_url: payload.successUrl,
         cancel_url: payload.cancelUrl,
         ...readMetaCookies(),
+        /**
+         * Sent so the answer reaches the server too. Turning the pixel down leaves no
+         * Meta cookies to send, but the purchase the server reports carries a hash of the
+         * address as well, and only this stops that.
+         *
+         * An unanswered banner is sent as such rather than as a refusal: both stop the
+         * event, but only one of them is a sale worth trying to win back.
+         */
+        ads_consent: consentForCheckout(),
       },
     );
     return response.data;

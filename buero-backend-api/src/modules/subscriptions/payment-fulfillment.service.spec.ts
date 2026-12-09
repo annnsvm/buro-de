@@ -3,7 +3,10 @@ import { PrismaService } from "src/prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
 import { MetaConversionsService } from "../meta-ads/meta-conversions.service";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
-import { PaymentFulfillmentService } from "./payment-fulfillment.service";
+import {
+  ADS_CONSENT,
+  PaymentFulfillmentService,
+} from "./payment-fulfillment.service";
 
 describe("PaymentFulfillmentService", () => {
   let service: PaymentFulfillmentService;
@@ -369,10 +372,19 @@ describe("PaymentFulfillmentService", () => {
     /** The ads path reads more of the row than the receipt does; tell them apart. */
     const wantsAdsFields = (args: { select?: Record<string, unknown> }) =>
       Boolean(args.select?.orderReference);
+    const wantsConsent = (args: { select?: Record<string, unknown> }) =>
+      Boolean(args.select?.adsConsent);
+
+    /** Agreed, unless a test says otherwise. */
+    let consent: string | null = ADS_CONSENT.granted;
 
     beforeEach(() => {
+      consent = ADS_CONSENT.granted;
       prisma.payment.findUnique.mockImplementation(
         (args: { select?: Record<string, unknown> }) => {
+          if (wantsConsent(args)) {
+            return Promise.resolve({ adsConsent: consent });
+          }
           if (wantsAdsFields(args)) {
             return Promise.resolve({
               orderReference,
@@ -426,6 +438,80 @@ describe("PaymentFulfillmentService", () => {
         courseId,
         courseTitle: "Deutsch A2.1",
       });
+    });
+
+    /**
+     * The banner has to mean something on this side too.
+     *
+     * Refusing the pixel means Meta's cookies are never set, so there would be nothing of
+     * theirs to send - but this event also carries a hash of the student's address, which
+     * exists either way. Without this the refusal would change what the browser does and
+     * nothing about what the server does.
+     */
+    it("sends nothing when the student refused", async () => {
+      consent = ADS_CONSENT.denied;
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+    });
+
+    /**
+     * Someone who bought with the banner still sitting there unanswered.
+     *
+     * Stored apart from a refusal, and stopped just the same. Silence is not consent, so
+     * the only thing the difference buys is knowing afterwards which of the two happened.
+     */
+    it("sends nothing when the banner was never answered", async () => {
+      consent = ADS_CONSENT.unanswered;
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+    });
+
+    /** Payments taken before the banner existed are not evidence of a yes either. */
+    it("sends nothing when there is no answer on record", async () => {
+      consent = null;
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+    });
+
+    /**
+     * And nothing else counts as a yes by accident.
+     *
+     * The column is text now, so a typo in a future client, or a value from a later
+     * version of the question, would arrive here as an unknown string. Anything that is
+     * not exactly "granted" has to stop the event rather than be treated as truthy.
+     */
+    it("sends nothing for an answer it does not recognise", async () => {
+      consent = "yes-please";
+
+      await paid();
+
+      expect(metaAds.sendPurchase).not.toHaveBeenCalled();
+    });
+
+    /** A refusal must not be remembered as a report that happened. */
+    it("claims nothing when the student refused", async () => {
+      consent = ADS_CONSENT.denied;
+
+      await paid();
+
+      expect(
+        prisma.payment.updateMany.mock.calls.filter(
+          (call) => call[0]?.where?.capiReportedAt === null,
+        ),
+      ).toHaveLength(0);
+    });
+
+    /** And the course still opens, because consent is about measuring, not about buying. */
+    it("still opens the course for a student who refused", async () => {
+      consent = ADS_CONSENT.denied;
+
+      await expect(paid()).resolves.toEqual({ granted: true });
     });
 
     /** The claim, so a repeated callback cannot report the same sale again. */
@@ -503,6 +589,9 @@ describe("PaymentFulfillmentService", () => {
 
       prisma.payment.findUnique.mockImplementation(
         (args: { select?: Record<string, unknown> }) => {
+          if (wantsConsent(args)) {
+            return Promise.resolve({ adsConsent: ADS_CONSENT.granted });
+          }
           if (wantsAdsFields(args)) {
             return Promise.resolve({
               orderReference,

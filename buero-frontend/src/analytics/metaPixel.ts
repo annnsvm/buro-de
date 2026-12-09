@@ -1,14 +1,14 @@
 /**
- * What this app tells Meta, and the one thing it is for.
+ * What this app tells Meta, when it has been allowed to.
  *
- * The pixel itself is installed by a snippet in index.html, where Meta's own instructions
- * put it: it loads before the bundle, so a visitor who leaves while React is still being
- * parsed is counted all the same. That snippet also sends the first page view.
+ * The pixel used to be a snippet in index.html, running before the bundle and counting the
+ * visit before anyone was asked. It is loaded from here now, and only after a yes, which
+ * is the whole point of the banner - a notice that cannot change what happens is not a
+ * choice. The cost of the move is real and was accepted: a visitor who leaves while the
+ * bundle is still being parsed is no longer counted.
  *
- * Every view after the first is this file's job, because the site is a single page. Going
- * from the landing page to the catalogue to a course never reloads the document, so on its
- * own the snippet would report one view per visit - always the page the visitor arrived on -
- * and a campaign pointed at the catalogue would look as if nobody ever got there.
+ * Nothing here ever throws when the pixel is absent. Absent is the normal state: before an
+ * answer, after a refusal, on localhost, and wherever a blocker got there first.
  */
 
 /** Sends a page view, and does nothing where the pixel was not installed. */
@@ -69,4 +69,76 @@ export const readMetaCookies = (): { fbp?: string; fbc?: string } => {
   const fbc = read('_fbc');
 
   return { ...(fbp && { fbp }), ...(fbc && { fbc }) };
+};
+
+/**
+ * Hosts where the pixel is left out whatever the answer: a local machine is development,
+ * not an audience, and its visits would otherwise land in the ad reports.
+ */
+const isLocalhost = (hostname: string): boolean =>
+  /^(localhost|127\.0\.0\.1|\[::1\])$/.test(hostname);
+
+const PIXEL_ID = '1734222881552943';
+const PIXEL_SCRIPT = 'https://connect.facebook.net/en_US/fbevents.js';
+
+/**
+ * Installs Meta's pixel and counts the page being looked at now.
+ *
+ * This is Meta's own snippet, written out rather than pasted in: `fbq` is a queue that
+ * accepts calls before the script has arrived, which is why the first page view can be
+ * sent on the line after the script tag is inserted.
+ *
+ * Safe to call again. The queue installs itself once, and the guard means agreeing twice,
+ * or agreeing and then navigating, does not count the same page twice.
+ */
+export const loadMetaPixel = (): void => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (isLocalhost(window.location.hostname)) return;
+  if (window.fbq) return;
+
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const w = window as any;
+  const n: any = (w.fbq = function (...args: unknown[]) {
+    /**
+     * Before Meta's script lands, calls are queued; after it lands, `callMethod` exists
+     * and they go straight through. Written as an if rather than Meta's one-line ternary
+     * so it reads as what it is.
+     */
+    if (n.callMethod) {
+      n.callMethod(...args);
+    } else {
+      n.queue.push(args);
+    }
+  });
+  if (!w._fbq) w._fbq = n;
+  n.push = n;
+  n.loaded = true;
+  n.version = '2.0';
+  n.queue = [];
+
+  const script = document.createElement('script');
+  script.async = true;
+  script.src = PIXEL_SCRIPT;
+
+  /**
+   * Meta's snippet inserts itself before the first script on the page and assumes there
+   * is one, which was true while it lived in index.html. Loaded from the bundle that is
+   * still usually true, but "usually" is not a reason to drop the pixel silently when it
+   * is not - so there is somewhere to put it either way.
+   */
+  const first = document.getElementsByTagName('script')[0];
+  if (first?.parentNode) {
+    first.parentNode.insertBefore(script, first);
+  } else {
+    (document.head ?? document.documentElement).appendChild(script);
+  }
+
+  /**
+   * Called on the queue directly rather than through `window.fbq`, which the early return
+   * above has already narrowed to undefined. It is the same function either way, and this
+   * is the order Meta's own snippet uses: init, then the page being looked at now.
+   */
+  n('init', PIXEL_ID);
+  n('track', 'PageView');
+  /* eslint-enable @typescript-eslint/no-explicit-any */
 };

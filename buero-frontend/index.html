@@ -37,43 +37,8 @@
         }
       }
     </script>
-    <!-- Meta Pixel Code -->
-    <script>
-      /**
-       * Loaded here, before the bundle, because a visitor who leaves while React is still
-       * being parsed should still be counted - and because Meta's own instructions say so.
-       *
-       * Skipped on localhost so that building and testing the site does not show up in the
-       * ad reports. Every deployed host still loads it, previews included.
-       *
-       * This sends the first page view only. The site is a single page, so the ones after
-       * it come from src/analytics/MetaPixelPageViews.tsx.
-       */
-      if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)) {
-        !function(f,b,e,v,n,t,s)
-        {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-        n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-        if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-        n.queue=[];t=b.createElement(e);t.async=!0;
-        t.src=v;s=b.getElementsByTagName(e)[0];
-        s.parentNode.insertBefore(t,s)}(window, document,'script',
-        'https://connect.facebook.net/en_US/fbevents.js');
-        fbq('init', '1734222881552943');
-        fbq('track', 'PageView');
-      }
-    </script>
-    <!-- End Meta Pixel Code -->
   </head>
   <body>
-    <!--
-      Meta Pixel, the no-script half. It belongs here rather than beside the script in the
-      head: inside head a noscript element may hold only link, style and meta, so an img
-      there is invalid and parse5 gives up on the whole document - which is the parser the
-      prerender step uses. It counts the same visit from here.
-    -->
-    <noscript><img height="1" width="1" style="display:none"
-      src="https://www.facebook.com/tr?id=1734222881552943&ev=PageView&noscript=1"
-      alt="" /></noscript>
     <div id="root"></div>
     <noscript>
       <h1>Büro.de - Learn German. Live German.</h1>

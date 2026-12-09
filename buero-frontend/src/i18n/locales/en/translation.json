@@ -802,5 +802,14 @@
     "pause": "Pause",
     "seek": "Seek through the recording",
     "glossary": "Words"
+  },
+  "cookies": {
+    "title": "We use cookies",
+    "body": "Necessary cookies keep you signed in and are always on. Separately, we would like to use the Meta Pixel to see which ads bring students here. The site works the same without it.",
+    "accept": "Accept",
+    "decline": "Necessary only",
+    "readMore": "More in the Cookie Policy",
+    "label": "Cookie consent",
+    "manage": "Cookie settings"
   }
 }

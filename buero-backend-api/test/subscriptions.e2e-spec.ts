@@ -3,6 +3,7 @@ import { createHmac } from "crypto";
 import request from "supertest";
 import { PrismaService } from "src/prisma/prisma.service";
 import { MetaConversionsService } from "src/modules/meta-ads/meta-conversions.service";
+import { ADS_CONSENT } from "src/modules/subscriptions/payment-fulfillment.service";
 import { createE2eApp } from "./e2e-app.factory";
 import { registerVerified } from "./helpers/register-verified";
 
@@ -31,6 +32,10 @@ describe("Subscriptions & Billing (e2e, WayForPay)", () => {
     let adsCourseId: string;
     /** And the Conversions API test needs a third, for the same reason. */
     let capiCourseId: string;
+    /** A fourth, for the student who refused the cookie banner. */
+    let refusedCourseId: string;
+    /** And a fifth, for the student who never answered it. */
+    let ignoredCourseId: string;
 
     beforeAll(async () => {
       if (!process.env.DATABASE_URL) {
@@ -62,6 +67,12 @@ describe("Subscriptions & Billing (e2e, WayForPay)", () => {
       }
       if (capiCourseId) {
         await prisma.course.deleteMany({ where: { id: capiCourseId } });
+      }
+      if (refusedCourseId) {
+        await prisma.course.deleteMany({ where: { id: refusedCourseId } });
+      }
+      if (ignoredCourseId) {
+        await prisma.course.deleteMany({ where: { id: ignoredCourseId } });
       }
       await prisma.paymentWebhookEvent.deleteMany({
         where: { eventKey: { startsWith: "bd-" } },
@@ -405,6 +416,7 @@ describe("Subscriptions & Billing (e2e, WayForPay)", () => {
           course_id: capiCourseId,
           fbp: "fb.1.1699999999999.1234567890",
           fbc: "fb.1.1699999999999.IwAR2abc",
+          ads_consent: ADS_CONSENT.granted,
         })
         .expect(201);
 
@@ -413,11 +425,17 @@ describe("Subscriptions & Billing (e2e, WayForPay)", () => {
       /** Kept with the pending payment, because the callback will not bring them. */
       const pending = await prisma.payment.findUnique({
         where: { orderReference },
-        select: { fbp: true, fbc: true, clientUserAgent: true },
+        select: {
+          fbp: true,
+          fbc: true,
+          clientUserAgent: true,
+          adsConsent: true,
+        },
       });
       expect(pending).toMatchObject({
         fbp: "fb.1.1699999999999.1234567890",
         fbc: "fb.1.1699999999999.IwAR2abc",
+        adsConsent: ADS_CONSENT.granted,
       });
       expect(pending?.clientUserAgent).toContain("iPhone");
 
@@ -485,6 +503,209 @@ describe("Subscriptions & Billing (e2e, WayForPay)", () => {
 
       expect(sync.body.purchase).toMatchObject({ value: 33, currency: "EUR" });
       expect(sendPurchase).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * The same path again, for a student who said no to the cookie banner.
+     *
+     * Refusing keeps Meta's own cookies off the browser, so there would be no `fbp` or
+     * `fbc` to send - but this event also carries the student's email address, hashed,
+     * and that exists whatever the banner was told. If the server reported anyway, the
+     * banner would be a decoration: it would change the browser and nothing else.
+     *
+     * The course still has to open. Consent is about measuring the sale, not making it.
+     */
+    it("sends nothing to Meta when the student refused the banner", async () => {
+      const metaAds = app.get(MetaConversionsService);
+      const sendPurchase = jest.fn().mockResolvedValue(true);
+      Object.assign(metaAds, {
+        isConfigured: () => true,
+        sendPurchase,
+      });
+
+      const course = await prisma.course.create({
+        data: {
+          title: "E2E Refused The Banner",
+          language: "en",
+          isPublished: true,
+          price: 44.0,
+          modules: {
+            create: {
+              title: "Module 1",
+              orderIndex: 0,
+              materials: {
+                create: {
+                  type: "text",
+                  title: "Lesson 1",
+                  content: { body: "hello" },
+                  orderIndex: 0,
+                },
+              },
+            },
+          },
+        },
+      });
+      refusedCourseId = course.id;
+
+      const checkout = await request(app.getHttpServer())
+        .post("/api/subscriptions/checkout")
+        .set("Cookie", cookieHeader)
+        .send({ course_id: refusedCourseId, ads_consent: ADS_CONSENT.denied })
+        .expect(201);
+
+      const orderReference: string = checkout.body.order_reference;
+
+      const callback = {
+        merchantAccount,
+        orderReference,
+        amount: 44,
+        currency: "EUR",
+        authCode: "55443",
+        cardPan: "42**42",
+        transactionStatus: "Approved",
+        reasonCode: 1100,
+      };
+      const merchantSignature = createHmac("md5", merchantSecret)
+        .update(
+          [
+            callback.merchantAccount,
+            callback.orderReference,
+            String(callback.amount),
+            callback.currency,
+            callback.authCode,
+            callback.cardPan,
+            callback.transactionStatus,
+            String(callback.reasonCode),
+          ].join(";"),
+          "utf8",
+        )
+        .digest("hex");
+
+      await request(app.getHttpServer())
+        .post("/api/webhooks/wayforpay")
+        .send({ ...callback, merchantSignature })
+        .expect(201);
+
+      expect(sendPurchase).not.toHaveBeenCalled();
+
+      const row = await prisma.payment.findUnique({
+        where: { orderReference },
+        select: { adsConsent: true, capiReportedAt: true, status: true },
+      });
+      expect(row).toMatchObject({
+        adsConsent: ADS_CONSENT.denied,
+        capiReportedAt: null,
+        status: "paid",
+      });
+
+      /** Paid is paid: the refusal is about Meta, not about the course. */
+      const access = await prisma.userCourseAccess.findFirst({
+        where: { userId, courseId: refusedCourseId },
+      });
+      expect(access).not.toBeNull();
+    });
+
+    /**
+     * The student who scrolled past the banner and bought anyway.
+     *
+     * Treated exactly like a refusal - nothing reaches Meta, because silence is not
+     * consent - but written down as its own answer. That difference is the only way to
+     * find out afterwards whether the sales Meta cannot see were refused on purpose or
+     * lost to a banner that was easy to miss, and those call for different responses.
+     * Stored as a boolean, the question could not be asked at all.
+     */
+    it("records an unanswered banner as its own answer, and still sends nothing", async () => {
+      const metaAds = app.get(MetaConversionsService);
+      const sendPurchase = jest.fn().mockResolvedValue(true);
+      Object.assign(metaAds, {
+        isConfigured: () => true,
+        sendPurchase,
+      });
+
+      const course = await prisma.course.create({
+        data: {
+          title: "E2E Ignored The Banner",
+          language: "en",
+          isPublished: true,
+          price: 55.0,
+          modules: {
+            create: {
+              title: "Module 1",
+              orderIndex: 0,
+              materials: {
+                create: {
+                  type: "text",
+                  title: "Lesson 1",
+                  content: { body: "hello" },
+                  orderIndex: 0,
+                },
+              },
+            },
+          },
+        },
+      });
+      ignoredCourseId = course.id;
+
+      const checkout = await request(app.getHttpServer())
+        .post("/api/subscriptions/checkout")
+        .set("Cookie", cookieHeader)
+        .send({
+          course_id: ignoredCourseId,
+          ads_consent: ADS_CONSENT.unanswered,
+        })
+        .expect(201);
+
+      const orderReference: string = checkout.body.order_reference;
+
+      const callback = {
+        merchantAccount,
+        orderReference,
+        amount: 55,
+        currency: "EUR",
+        authCode: "11223",
+        cardPan: "42**42",
+        transactionStatus: "Approved",
+        reasonCode: 1100,
+      };
+      const merchantSignature = createHmac("md5", merchantSecret)
+        .update(
+          [
+            callback.merchantAccount,
+            callback.orderReference,
+            String(callback.amount),
+            callback.currency,
+            callback.authCode,
+            callback.cardPan,
+            callback.transactionStatus,
+            String(callback.reasonCode),
+          ].join(";"),
+          "utf8",
+        )
+        .digest("hex");
+
+      await request(app.getHttpServer())
+        .post("/api/webhooks/wayforpay")
+        .send({ ...callback, merchantSignature })
+        .expect(201);
+
+      expect(sendPurchase).not.toHaveBeenCalled();
+
+      /** Distinguishable from a refusal, which is the entire point of storing it. */
+      const row = await prisma.payment.findUnique({
+        where: { orderReference },
+        select: { adsConsent: true, capiReportedAt: true, status: true },
+      });
+      expect(row).toMatchObject({
+        adsConsent: ADS_CONSENT.unanswered,
+        capiReportedAt: null,
+        status: "paid",
+      });
+      expect(row?.adsConsent).not.toBe(ADS_CONSENT.denied);
+
+      const access = await prisma.userCourseAccess.findFirst({
+        where: { userId, courseId: ignoredCourseId },
+      });
+      expect(access).not.toBeNull();
     });
   });
 });
