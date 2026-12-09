@@ -16,6 +16,23 @@ export const PAYMENT_STATUS = {
   refunded: "refunded",
 } as const;
 
+/**
+ * Що студент відповів на банер cookie, як це збережено біля оплати.
+ *
+ * `denied` і `unanswered` поводяться однаково - у Meta не йде нічого - але
+ * зберігаються окремо, бо це різні проблеми. Відмова свідома, і вона закрита;
+ * проігнорований банер означає, що продаж втрачено через сам банер, а не через
+ * вибір людини. Без цієї різниці неможливо дізнатися, яку саме частину продажів
+ * Meta не бачить і чи є там що виправляти.
+ */
+export const ADS_CONSENT = {
+  granted: "granted",
+  denied: "denied",
+  unanswered: "unanswered",
+} as const;
+
+export type AdsConsent = (typeof ADS_CONSENT)[keyof typeof ADS_CONSENT];
+
 /** Скільки часу після створення платежу ще має сенс перепитувати WayForPay. */
 const PENDING_RECONCILE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PENDING_RECONCILE_LIMIT = 5;
@@ -313,6 +330,30 @@ export class PaymentFulfillmentService {
     if (!this.metaAds.isConfigured()) return;
 
     try {
+      /**
+       * The refusal is honoured here, not only in the browser.
+       *
+       * Turning the pixel down means Meta's cookies are never set, so there would be
+       * nothing of theirs to send - but this event also carries a hash of the student's
+       * address, which exists whatever they answered. Without this check the banner would
+       * change what the browser does and nothing about what the server does, which is the
+       * kind of consent that is worse than none: it says no and is overruled.
+       *
+       * Nothing recorded counts as no. Payments taken before the banner existed have
+       * nothing stored, and they are not evidence of a yes.
+       */
+      const consent = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+        select: { adsConsent: true },
+      });
+      if (consent?.adsConsent !== ADS_CONSENT.granted) {
+        this.logger.debug(
+          `Payment ${paymentId} was not reported to Meta: consent is ` +
+            `${consent?.adsConsent ?? "not recorded"}`,
+        );
+        return;
+      }
+
       const claimed = await this.prisma.payment.updateMany({
         where: { id: paymentId, capiReportedAt: null },
         data: { capiReportedAt: new Date() },

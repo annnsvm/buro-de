@@ -101,6 +101,7 @@ export class SubscriptionsService {
         fbp: dto.fbp ?? null,
         fbc: dto.fbc ?? null,
         clientUserAgent: userAgent?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
+        adsConsent: dto.ads_consent ?? null,
       },
     });
 

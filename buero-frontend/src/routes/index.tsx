@@ -2,6 +2,7 @@ import { createBrowserRouter, Outlet } from 'react-router-dom';
 import { lazy } from 'react';
 
 import { ROUTES } from '../helpers/routes';
+import CookieConsentBanner from '../analytics/CookieConsentBanner';
 import MetaPixelPageViews from '../analytics/MetaPixelPageViews';
 import { ModalProvider } from '../components/modal';
 import SharedLayout from '../components/layout/SharedLayout/SharedLayout';
@@ -35,6 +36,8 @@ export const router = createBrowserRouter([
       <ModalProvider>
         {/* Mounted above every page, so it survives each move between them. */}
         <MetaPixelPageViews />
+        {/* Here too: the course player and the editor have no shared layout to sit in. */}
+        <CookieConsentBanner />
         <Outlet />
       </ModalProvider>
     ),

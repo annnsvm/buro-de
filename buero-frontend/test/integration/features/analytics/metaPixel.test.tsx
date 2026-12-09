@@ -21,40 +21,57 @@ const indexHtml = readFileSync(path.resolve(__dirname, '../../../../index.html')
 
 const PIXEL_ID = '1734222881552943';
 
-describe('the pixel in the page head', () => {
+/**
+ * Nothing measures anybody before they have been asked.
+ *
+ * The pixel used to be a snippet in index.html that ran before the bundle, which is the
+ * best place for it if counting is all that matters, and an impossible place for it once
+ * there is a banner: the visit was reported before anyone could be shown a question. It
+ * lives in the bundle now and runs only on a yes.
+ *
+ * These read the document itself rather than the code, because the document is the thing
+ * that would betray the promise - a snippet put back there would fire for everyone and no
+ * test of the loader would notice.
+ */
+describe('the page the visitor is served', () => {
+  it('asks Meta for nothing at all', () => {
+    expect(indexHtml).not.toContain('fbq');
+    expect(indexHtml).not.toContain('facebook');
+  });
+
+  /** Not even the no-script image, which no script could have gated. */
+  it('carries no tracking image either', () => {
+    expect(indexHtml).not.toContain('facebook.com/tr');
+    expect(indexHtml).not.toContain(PIXEL_ID);
+  });
+
+  it('loads nothing from Meta before the bundle', () => {
+    expect(indexHtml).not.toContain('connect.facebook.net');
+  });
+});
+
+describe('where the pixel lives now', () => {
+  const loader = readFileSync(
+    path.resolve(__dirname, '../../../../src/analytics/metaPixel.ts'),
+    'utf8',
+  );
+
   it('is initialised with the pixel the campaigns report to', () => {
-    expect(indexHtml).toContain(`fbq('init', '${PIXEL_ID}')`);
+    expect(loader).toContain(PIXEL_ID);
+    expect(loader).toContain("'init'");
   });
 
-  it('counts the page the visitor landed on', () => {
-    expect(indexHtml).toContain("fbq('track', 'PageView')");
-  });
-
-  /**
-   * The guard, written out rather than assumed: without it every `npm run dev` session
-   * and every page opened while building the site lands in the ad reports.
-   */
-  it('leaves itself out on localhost', () => {
-    expect(indexHtml).toContain('localhost');
-    expect(indexHtml).toMatch(/if\s*\(!\/\^\(localhost/);
-  });
-
-  /** A visitor with scripts off is still a visitor. */
-  it('falls back to the plain image when scripts are off', () => {
-    expect(indexHtml).toContain(`facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`);
+  it('counts the page it was switched on from', () => {
+    expect(loader).toContain("'track', 'PageView'");
   });
 
   /**
-   * That fallback is an img, and inside head a noscript element may hold only link, style
-   * and meta. Put there, it is invalid html and parse5 abandons the document - and parse5
-   * is what the prerender step reads index.html with, so the cost is not a warning but
-   * every prerendered page. It was in head when first written; this is why it moved.
+   * The exclusion that survived the move: a local machine is development, not an
+   * audience, and agreeing there must not put our own work into the ad reports.
    */
-  it('keeps the no-script image out of the head, where it would be invalid', () => {
-    const head = indexHtml.slice(0, indexHtml.indexOf('</head>'));
-
-    expect(head).toContain(`fbq('init', '${PIXEL_ID}')`);
-    expect(head).not.toContain('facebook.com/tr?id=');
+  it('still leaves itself out on localhost', () => {
+    expect(loader).toContain('localhost');
+    expect(loader).toMatch(/\^\(localhost/);
   });
 });
 

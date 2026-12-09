@@ -19,7 +19,13 @@ const MetaPixelPageViews = () => {
   const reportedPath = useRef<string | null>(null);
 
   useEffect(() => {
-    /** The snippet in index.html already counted the page the visitor landed on. */
+    /**
+     * The page the visitor landed on is counted by the loader, not here.
+     *
+     * `loadMetaPixel` sends a `PageView` of its own as it starts, and it starts the
+     * moment consent is given - whether that is on this visit's first page or on the
+     * fifth. Counting the first location here as well would report that page twice.
+     */
     if (reportedPath.current === null) {
       reportedPath.current = pathname;
       return;

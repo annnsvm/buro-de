@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ROUTES } from '@/helpers/routes';
+import { forgetConsent } from '@/analytics';
 import Container from '../Container/Container';
 
 const linkClass =
@@ -33,6 +34,15 @@ const FooterBottomBar: React.FC = () => {
           <Link to={ROUTES.OFFER} className={linkClass}>
             {t('footer.offer')}
           </Link>
+          {/*
+            Changing your mind, which the Cookie Policy promises in so many words: the
+            visitor "may refuse optional cookies" and may do it at any time. Forgetting the
+            answer brings the banner back, so the choice is made in the same place it was
+            made the first time rather than in a second screen that says the same thing.
+          */}
+          <button type="button" onClick={forgetConsent} className={linkClass}>
+            {t('cookies.manage')}
+          </button>
         </nav>
       </Container>
     </div>

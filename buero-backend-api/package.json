@@ -13,7 +13,8 @@
     "prisma:generate": "prisma generate",
     "prisma:seed": "prisma db seed",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:migrate:deploy": "prisma migrate deploy"
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "meta:test-purchase": "ts-node -r tsconfig-paths/register scripts/send-test-purchase.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
