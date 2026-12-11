@@ -20,6 +20,8 @@ type SignUpPayload = {
   role?: 'student' | 'teacher';
   language?: 'en' | 'de';
   locale?: 'uk' | 'en';
+  /** Чекбокс згоди на розсилку. Текст згоди фіксує бекенд, сюди йде лише прапорець. */
+  marketingConsent?: boolean;
   redirectTo?: string;
 };
 

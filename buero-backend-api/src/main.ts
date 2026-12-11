@@ -22,6 +22,18 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   /**
+   * Render serves this behind its own proxy, so without this `req.ip` is the balancer's
+   * address - the same one for every visitor. Two things quietly depend on getting it
+   * right: the throttler, which was counting "five registrations a minute" for everybody
+   * together rather than per person, and the IP stored as proof of marketing consent,
+   * which has to be the address that actually ticked the box.
+   *
+   * `1`, not `true`: trust exactly one hop. `true` believes whatever X-Forwarded-For
+   * says, and anyone can send that header.
+   */
+  app.getHttpAdapter().getInstance().set("trust proxy", 1);
+
+  /**
    * Never fall back to `origin: true` - with `credentials: true` that reflects whatever
    * Origin the request carries. In production CORS_ORIGIN is required (see requiredEnv);
    * locally we allow only the dev front-end origins.

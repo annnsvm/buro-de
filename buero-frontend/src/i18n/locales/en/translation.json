@@ -28,6 +28,8 @@
     "password": "Password",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
+    "marketingConsentTitle": "Want cheat sheets from us?",
+    "marketingConsent": "I want to receive emails with tips, cheat sheets and news from Büro.de. You can unsubscribe at any time",
     "name": "Name",
     "loginButton": "Log In",
     "signUpButton": "Sign Up",
@@ -115,7 +117,7 @@
     "faq": "FAQ",
     "copyright": "© {{year}} Buro.de. All rights reserved.",
     "terms": "Terms of Service",
-    "cookies": "Cookies Settings",
+    "cookies": "Cookie Policy",
     "legalNav": "Legal links",
     "payment": "Payment and refunds",
     "offer": "Public offer"

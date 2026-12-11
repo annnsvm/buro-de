@@ -4,6 +4,7 @@ import {
   Body,
   Res,
   Req,
+  Ip,
   HttpStatus,
   HttpCode,
   UnauthorizedException,
@@ -56,8 +57,8 @@ export class AuthController {
   @ApiResponse({ status: 400, description: "Невалідні дані (email, пароль, role)" })
   @ApiResponse({ status: 409, description: "Email вже зареєстрований" })
   @ApiResponse({ status: 429, description: "Too Many Requests - перевищено ліміт спроб" })
-  async register(@Body() dto: RegisterDto) {
-    return this.registrationService.startRegistration(dto);
+  async register(@Body() dto: RegisterDto, @Ip() ip: string) {
+    return this.registrationService.startRegistration(dto, ip);
   }
 
   @Post("verify-registration")

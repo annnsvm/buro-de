@@ -1,7 +1,9 @@
 import { ConflictException, BadRequestException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { PrismaService } from "src/prisma/prisma.service";
+import { ConfigService } from "@nestjs/config";
 import { MailerService } from "../mail/mailer.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { RoleEnum, LanguageEnum } from "../user/dto/create-user.dto";
 import { RegisterDto } from "./dto/register.dto";
 import { RegistrationService } from "./registration.service";
@@ -20,6 +22,7 @@ describe("RegistrationService", () => {
     };
   };
   let mailer: { send: jest.Mock; isTestMode: jest.Mock; resolveLogo: jest.Mock; getSiteUrl: jest.Mock };
+  let brevo: { isConfigured: jest.Mock; upsertContact: jest.Mock; trackEvent: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -33,6 +36,11 @@ describe("RegistrationService", () => {
         delete: jest.fn(),
       },
     };
+    brevo = {
+      isConfigured: jest.fn().mockReturnValue(false),
+      upsertContact: jest.fn().mockResolvedValue(true),
+      trackEvent: jest.fn().mockResolvedValue(true),
+    };
     mailer = {
       send: jest.fn().mockResolvedValue(undefined),
       isTestMode: jest.fn().mockReturnValue(true),
@@ -45,6 +53,8 @@ describe("RegistrationService", () => {
         RegistrationService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailerService, useValue: mailer },
+        { provide: BrevoService, useValue: brevo },
+        { provide: ConfigService, useValue: { get: () => undefined } },
       ],
     }).compile();
 

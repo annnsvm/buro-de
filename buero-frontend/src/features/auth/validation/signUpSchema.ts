@@ -28,4 +28,11 @@ export const signUpSchema = z.object({
     .min(9, { message: 'auth.validation.passwordRule' })
     .regex(/(?=.*[A-Z])/, { message: 'auth.validation.passwordRule' })
     .regex(/(?=.*[0-9])/, { message: 'auth.validation.passwordRule' }),
+
+  /**
+   * Згода на маркетингові листи. Нічого не валідує і не може завалити форму -
+   * у цьому вся суть: згода має бути добровільною, а не умовою реєстрації.
+   * Лишається в схемі лише щоб тип форми знав про це поле.
+   */
+  marketingConsent: z.boolean(),
 });
