@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FC } from 'react';
 import { useAppSelector } from '@/redux/hooks';
 import { selectUserRole } from '@/redux/slices/user/userSelectors';
 import {
+  deleteStudentAccount,
   fetchStudents,
   grantCourseAccess,
   revokeCourseAccess,
@@ -145,6 +146,37 @@ const TeacherStudentsPage: FC = () => {
     }
   };
 
+  const handleDelete = async (student: Student) => {
+    if (busy) return;
+    /**
+     * Питаємо двічі й називаємо адресу вголос. Це не "забрати курс", який можна
+     * повернути одним кліком: акаунт зникає цілком, а рядок у таблиці - це один
+     * рядок серед багатьох, і промахнутися по сусідньому легко.
+     */
+    const sure = window.confirm(
+      `Видалити акаунт ${student.email}?\n\n` +
+        'Людина більше не зайде, а пошта звільниться - з неї можна буде ' +
+        'зареєструватися наново. Оплати і прогрес лишаться в базі.',
+    );
+    if (!sure) return;
+
+    setBusy(true);
+    setNotice(null);
+    setProblem(null);
+    try {
+      const out = await deleteStudentAccount(student.id);
+      setNotice(`Акаунт видалено. Пошта ${out.freed_email} вільна.`);
+      await load();
+    } catch (error) {
+      const message =
+        (error as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message ?? 'Не вдалося видалити акаунт';
+      setProblem(Array.isArray(message) ? message.join('. ') : String(message));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <main className="min-h-screen bg-[var(--color-soapstone-base)] px-4 pt-28 pb-16 sm:px-6">
       <div className="mx-auto w-full max-w-6xl">
@@ -251,6 +283,9 @@ const TeacherStudentsPage: FC = () => {
                   <th className="py-2 pr-3 font-medium">Студент</th>
                   <th className="py-2 pr-3 font-medium">Зареєстрований</th>
                   <th className="py-2 font-medium">Курси</th>
+                  <th className="py-2 pl-3 font-medium">
+                    <span className="sr-only">Дії з акаунтом</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -312,6 +347,16 @@ const TeacherStudentsPage: FC = () => {
                           ))}
                         </ul>
                       )}
+                    </td>
+                    <td className="py-3 pl-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(student)}
+                        disabled={busy}
+                        className="rounded-full border border-[var(--color-border-default)] px-2.5 py-0.5 text-xs text-[var(--color-text-secondary)] hover:border-[var(--color-error)] hover:text-[var(--color-error)] disabled:opacity-45"
+                      >
+                        Видалити акаунт
+                      </button>
                     </td>
                   </tr>
                 ))}

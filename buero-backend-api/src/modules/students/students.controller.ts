@@ -64,6 +64,23 @@ export class StudentsController {
     return this.students.grantAccess(dto.email, dto.course_id);
   }
 
+  @Delete(":userId")
+  @ApiOperation({
+    summary: "Видалити акаунт студента",
+    description:
+      "М'яке видалення: акаунт перестає існувати для платформи, людина більше не " +
+      "зайде, а її пошта звільняється - з неї можна зареєструватися наново. Оплати, " +
+      "прогрес і роботи лишаються в базі, бо дані про платежі закон вимагає зберігати. " +
+      "Контакт у Brevo видаляється. Акаунти викладачів видалити не можна.",
+  })
+  @ApiParam({ name: "userId", description: "UUID студента" })
+  @ApiResponse({ status: 200, description: "Акаунт видалено, пошта звільнена" })
+  @ApiResponse({ status: 400, description: "Це не акаунт студента" })
+  @ApiResponse({ status: 404, description: "Немає такого акаунта" })
+  remove(@Param("userId") userId: string) {
+    return this.students.deleteAccount(userId);
+  }
+
   @Delete(":userId/access/:courseId")
   @ApiOperation({
     summary: "Забрати доступ до курсу",

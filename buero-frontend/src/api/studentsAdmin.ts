@@ -50,3 +50,19 @@ export const revokeCourseAccess = async (
 ): Promise<void> => {
   await apiInstance.delete(API_ENDPOINTS.students.revokeAccess(userId, courseId));
 };
+
+/**
+ * Видаляє акаунт студента.
+ *
+ * Повертає пошту, яка звільнилася: сторінці це потрібно, щоб сказати вчительці
+ * не "готово", а яку саме адресу тепер знову можна використати - бо заради
+ * цього кнопку зазвичай і натискають.
+ */
+export const deleteStudentAccount = async (
+  userId: string,
+): Promise<{ freed_email: string }> => {
+  const { data } = await apiInstance.delete<{ freed_email: string }>(
+    API_ENDPOINTS.students.deleteAccount(userId),
+  );
+  return data;
+};

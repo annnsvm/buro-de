@@ -7,6 +7,7 @@ import {
 import { Role, UserCourseAccessType } from "src/generated/prisma/enums";
 import { PrismaService } from "../../prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { buildCourseGrantedEmail } from "../auth/auth-email.templates";
 
 /** How a student came by a course, as the list needs to tell them apart. */
@@ -37,6 +38,7 @@ export class StudentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
+    private readonly brevo: BrevoService,
   ) {}
 
   /**
@@ -226,6 +228,72 @@ export class StudentsService {
     return {
       removed: this.accessKind(existing.accessType, existing.grantedByTeacherAt),
     };
+  }
+
+  /**
+   * Видалити акаунт студента.
+   *
+   * М'яко: рядок лишається, бо разом із ним лишаються оплати, а німецький закон
+   * вимагає тримати дані про них роками. Зникає людина, а не бухгалтерія.
+   *
+   * Але просто проставити deletedAt мало. У email стоїть @unique, тож адреса
+   * лишилася б зайнятою назавжди, і зареєструватися з неї знову було б
+   * неможливо - хоча всі запити вже вважали б, що такого акаунта немає. Тому
+   * email перейменовується на технічний, а справжній переїжджає в deletedEmail.
+   *
+   * Домен .invalid узятий навмисно: він зарезервований стандартом саме для
+   * адрес, яких не існує, тож лист туди не піде нікуди навіть випадково.
+   */
+  async deleteAccount(
+    userId: string,
+  ): Promise<{ id: string; email: string; freed_email: string }> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null },
+      select: { id: true, email: true, role: true },
+    });
+    if (!user) {
+      throw new NotFoundException("Немає такого акаунта");
+    }
+    /**
+     * Викладачів не видаляємо звідси. Це єдиний акаунт, з якого взагалі можна
+     * натиснути цю кнопку, і акаунт, яким платформа керується: помилковий клік
+     * по собі замкнув би двері зсередини.
+     */
+    if (user.role !== Role.student) {
+      throw new BadRequestException("Видаляти можна лише акаунти студентів");
+    }
+
+    const deletedAt = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          deletedAt,
+          deletedEmail: user.email,
+          email: `deleted+${user.id}@buro-de.invalid`,
+          /**
+           * Людини більше немає - значить і згоди на листи немає. Дата відписки
+           * ставиться тут же: інакше лишився б контакт зі згодою, яку нікому
+           * відкликати.
+           */
+          marketingConsent: false,
+          marketingUnsubscribedAt: deletedAt,
+        },
+      }),
+      /** Щоб відкритий десь сеанс не пережив видалення акаунта. */
+      this.prisma.refreshToken.deleteMany({ where: { userId: user.id } }),
+    ]);
+
+    /**
+     * Без await: Brevo - чужий сервіс, і якщо він мовчить, видалення акаунта
+     * все одно має завершитися. Контакт приберемо з другої спроби вручну,
+     * слід про невдачу лишиться в логах.
+     */
+    void this.brevo.deleteContact(user.email).catch((error) => {
+      this.logger.error(`Brevo: не вдалося видалити контакт ${user.email}`, error);
+    });
+
+    return { id: user.id, email: user.email, freed_email: user.email };
   }
 
   /** The course is open either way; a letter that will not go must not undo that. */

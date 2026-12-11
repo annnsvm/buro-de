@@ -31,6 +31,7 @@ export const API_ENDPOINTS = {
     grantAccess: '/students/access',
     revokeAccess: (userId: string, courseId: string) =>
       `/students/${userId}/access/${courseId}`,
+    deleteAccount: (userId: string) => `/students/${userId}`,
   },
   courseMaterials: {
     list: (courseId: string, moduleId: string) =>

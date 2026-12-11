@@ -160,6 +160,14 @@ model User {
   marketingUnsubscribedAt     DateTime? @map("marketing_unsubscribed_at")
 
   deletedAt DateTime? @map("deleted_at")
+  /// Адреса, з якою людина жила до видалення акаунта.
+  ///
+  /// Поле email має @unique, тож просто проставити deletedAt мало: адреса
+  /// лишилася б зайнятою назавжди і зареєструватися з неї знову було б
+  /// неможливо. Тому при видаленні email перейменовують на технічний, а
+  /// справжній лягає сюди. Без цього м'яке видалення вже не м'яке -
+  /// відкотити не буде чого.
+  deletedEmail String? @map("deleted_email")
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
 
