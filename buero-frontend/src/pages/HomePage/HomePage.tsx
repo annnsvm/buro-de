@@ -19,8 +19,9 @@ const HomePage: React.FC = () => {
     <div aria-label="Home Page">
       <Hero />
       <Pain />
-      <WhyBuro />
+      {/* Діма's story answers the fear Pain just named, so it comes before the benefits. */}
       <PlatformPreview />
+      <WhyBuro />
       <LearningLoop />
       <VocabularyDemo />
       <QuizDemo />
