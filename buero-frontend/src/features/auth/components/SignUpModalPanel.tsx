@@ -85,6 +85,8 @@ const SignUpModalPanel: React.FC<SignUpModalPanelProps> = ({
       name: '',
       email: prefillEmail ?? '',
       password: '',
+      /** Не відмічений за замовчуванням - згода, яку не давали свідомо, не згода. */
+      marketingConsent: false,
     },
   });
 
@@ -154,6 +156,7 @@ const SignUpModalPanel: React.FC<SignUpModalPanelProps> = ({
           email: values.email,
           password: values.password,
           locale,
+          marketingConsent: values.marketingConsent,
           redirectTo,
         }),
       ).unwrap();
@@ -297,6 +300,45 @@ const SignUpModalPanel: React.FC<SignUpModalPanelProps> = ({
             {...register('password')}
           />
         </FormField>
+
+        {/**
+         * Окремо від реєстрації і ні на що не впливає: форма надсилається й без
+         * галочки, бо згода, яка є умовою доступу, згодою не вважається.
+         *
+         * Текст тут мусить дослівно збігатися з константою на бекенді - саме він
+         * ляже в базу доказом того, на що людина погодилась. Розбіжність ловить
+         * тест marketing-consent-text.spec.ts у buero-backend-api.
+         */}
+        {/**
+         * Одна <label> на всю групу, а не обробник кліку на питанні. Питання -
+         * теж частина пропозиції, тож тицьнути в нього означає те саме, що
+         * тицьнути в текст згоди, і людина не має вгадувати, куди саме цілитись.
+         *
+         * Через обгортання, а не htmlFor: клік ловить уся площа, і разом з тим
+         * читалка екрана озвучує питання й згоду як одну назву. Обробник на <p>
+         * дав би те саме мишею і нічого - клавіатурі.
+         */}
+        <label className="block cursor-pointer select-none">
+          {/**
+           * По центру й без рамки: обведення робило з питання щось схоже на
+           * кнопку, хоча натискати треба галочку. Sora замість Inter, яким
+           * набрана решта форми - шрифт відрізняє питання від підписів до полів.
+           */}
+          <span className="mb-1 block text-center font-[family-name:var(--font-heading)] text-[0.95rem] leading-[1.3] font-semibold text-[var(--color-burnt-siena-base)]">
+            {t('auth.marketingConsentTitle')}
+          </span>
+          <span className="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              id="signup-marketing-consent"
+              className="mt-1 h-4 w-4 cursor-pointer rounded border-[var(--color-border-default)] text-[var(--color-primary)] focus:ring-[var(--color-primary)]"
+              {...register('marketingConsent')}
+            />
+            <span className="text-xs leading-[1.3] text-[var(--color-text-secondary)]">
+              {t('auth.marketingConsent')}
+            </span>
+          </span>
+        </label>
 
         {/**
          * In the flow, like every other message on this form.

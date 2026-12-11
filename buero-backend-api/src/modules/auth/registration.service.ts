@@ -1,9 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import * as bcrypt from "bcrypt";
 import { createHash, randomInt } from "crypto";
 import { Language, Role } from "src/generated/prisma/enums";
 import { PrismaService } from "src/prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
+import { BrevoService } from "../brevo/brevo.service";
+import {
+  MARKETING_CONSENT_VERSION,
+  marketingConsentText,
+} from "./marketing-consent";
 import { UserWithoutPassword } from "../user/types/user-response.type";
 import { RegisterDto } from "./dto/register.dto";
 import {
@@ -35,6 +41,8 @@ export class RegistrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: MailerService,
+    private readonly brevo: BrevoService,
+    private readonly config: ConfigService,
   ) {}
 
   private hashCode(code: string): string {
@@ -55,6 +63,11 @@ export class RegistrationService {
     passwordHash: string;
     role: Role;
     language: Language;
+    marketingConsent: boolean;
+    marketingConsentAt: Date | null;
+    marketingConsentIp: string | null;
+    marketingConsentVersion: string | null;
+    marketingConsentText: string | null;
   }): Promise<UserWithoutPassword> {
     const existing = await this.prisma.user.findFirst({
       where: { email: pending.email, deletedAt: null },
@@ -73,6 +86,22 @@ export class RegistrationService {
         passwordHash: pending.passwordHash,
         role: pending.role,
         language: pending.language || "en",
+        /**
+         * Підтвердження коду з листа і є другим кроком double opt-in: людина щойно
+         * довела, що скринька її, і лише тут галочка з форми стає чинною згодою.
+         * До цього моменту маркетинг не йде нікуди.
+         *
+         * Час самої згоди лишається тим, коли її дали, а не коли підтвердили: це
+         * два різні факти, і доводити треба перший.
+         */
+        marketingConsent: pending.marketingConsent,
+        marketingConsentAt: pending.marketingConsentAt,
+        marketingConsentIp: pending.marketingConsentIp,
+        marketingConsentVersion: pending.marketingConsentVersion,
+        marketingConsentText: pending.marketingConsentText,
+        marketingConsentConfirmedAt: pending.marketingConsent
+          ? new Date()
+          : null,
       },
     });
     if (pending.role === "student") {
@@ -84,7 +113,10 @@ export class RegistrationService {
     return safeUser;
   }
 
-  async startRegistration(dto: RegisterDto): Promise<StartRegistrationResult> {
+  async startRegistration(
+    dto: RegisterDto,
+    ip?: string,
+  ): Promise<StartRegistrationResult> {
     const email = dto.email.toLowerCase();
     const existing = await this.prisma.user.findFirst({
       where: { email, deletedAt: null },
@@ -104,6 +136,30 @@ export class RegistrationService {
         ? null
         : (typeof dto.name === "string" ? dto.name.trim() : "") || null;
 
+    /**
+     * Знімок згоди на момент, коли її дали. Текст береться з сервера, а не з тіла
+     * запиту - інакше доказом був би рядок, який надіслав сам браузер.
+     *
+     * Лежить у pendingRegistration, бо User з'являється лише після підтвердження
+     * коду, і між двома кроками галочці більше ніде зберегтися.
+     */
+    const consent =
+      dto.marketingConsent === true
+        ? {
+            marketingConsent: true,
+            marketingConsentAt: new Date(),
+            marketingConsentIp: ip ?? null,
+            marketingConsentVersion: MARKETING_CONSENT_VERSION,
+            marketingConsentText: marketingConsentText(locale),
+          }
+        : {
+            marketingConsent: false,
+            marketingConsentAt: null,
+            marketingConsentIp: null,
+            marketingConsentVersion: null,
+            marketingConsentText: null,
+          };
+
     await this.prisma.pendingRegistration.upsert({
       where: { email },
       create: {
@@ -116,6 +172,7 @@ export class RegistrationService {
         codeHash: this.hashCode(code),
         expiresAt: new Date(Date.now() + CODE_TTL_MS),
         attempts: 0,
+        ...consent,
       },
       update: {
         name,
@@ -126,6 +183,7 @@ export class RegistrationService {
         codeHash: this.hashCode(code),
         expiresAt: new Date(Date.now() + CODE_TTL_MS),
         attempts: 0,
+        ...consent,
       },
     });
 
@@ -193,6 +251,23 @@ export class RegistrationService {
 
     await this.prisma.pendingRegistration.delete({ where: { email } });
     await this.sendWelcomeEmail(user.email, user.name, this.emailLocale(pending.locale));
+
+    /**
+     * Без await навмисно. Людина щойно ввела код і чекає на відповідь, а Brevo -
+     * чужий сервіс із власними поганими днями. Якщо він мовчатиме всі п'ять
+     * секунд таймауту, і то двічі, реєстрація стоятиме на рівному місці.
+     * BrevoService сам нічого не кидає, але покладатися на це не можна:
+     * необроблена відмова у висячій обіцянці кладе весь процес Node, а не
+     * одну реєстрацію. Тому catch тут обов'язковий, навіть якщо сьогодні
+     * йому нічого ловити.
+     */
+    void this.syncRegistrationToBrevo(
+      user,
+      this.emailLocale(pending.locale),
+    ).catch((error) => {
+      this.logger.error(`Brevo sync failed for ${user.email}`, error);
+    });
+
     return user;
   }
 
@@ -237,6 +312,55 @@ export class RegistrationService {
       result.verificationCode = code;
     }
     return result;
+  }
+
+  /**
+   * Віддати Brevo щойно підтверджений акаунт: контакт плюс подію, на яку
+   * чіпляється ланцюжок привітання.
+   *
+   * Контакт створюється завжди, і для тих, хто галочку не поставив, теж -
+   * інакше Brevo не зможе слати їм системні листи про їхній власний курс, а
+   * вони лежать на іншій підставі, ніж маркетинг, і згоди не потребують.
+   *
+   * А от до маркетингового списку потрапляють лише ті, хто згоду дав. Це
+   * навмисне дублювання: атрибут MARKETING_CONSENT теж їде, але фільтр за
+   * атрибутом треба не забути налаштувати в інтерфейсі Brevo, а членство в
+   * списку - це запобіжник у коді, який не залежить від того, що хтось
+   * клікне правильно.
+   */
+  async syncRegistrationToBrevo(
+    user: UserWithoutPassword,
+    locale: "uk" | "en",
+  ): Promise<void> {
+    if (!this.brevo.isConfigured()) return;
+
+    const listId = Number(this.config.get("BREVO_MARKETING_LIST_ID"));
+    const attributes = {
+      FIRSTNAME: user.name ?? "",
+      LANGUAGE: locale,
+      /** Brevo чекає на дату у вигляді YYYY-MM-DD, не ISO з часом. */
+      SIGNUP_DATE: user.createdAt.toISOString().slice(0, 10),
+      MARKETING_CONSENT: user.marketingConsent,
+    };
+
+    await this.brevo.upsertContact({
+      email: user.email,
+      attributes,
+      listIds:
+        user.marketingConsent && Number.isFinite(listId) && listId > 0
+          ? [listId]
+          : undefined,
+    });
+
+    await this.brevo.trackEvent({
+      email: user.email,
+      name: "user_registered",
+      properties: {
+        role: user.role,
+        locale,
+        marketing_consent: user.marketingConsent,
+      },
+    });
   }
 
   private async sendVerificationEmail(

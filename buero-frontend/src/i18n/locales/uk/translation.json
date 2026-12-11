@@ -28,6 +28,8 @@
     "password": "Пароль",
     "showPassword": "Показати пароль",
     "hidePassword": "Приховати пароль",
+    "marketingConsentTitle": "Хочеш шпаргалки від нас?",
+    "marketingConsent": "Хочу отримувати листи з порадами, шпаргалками та новинами Büro.de. Відписатися можна будь-коли",
     "name": "Ім'я",
     "loginButton": "Увійти",
     "signUpButton": "Зареєструватися",
@@ -115,7 +117,7 @@
     "faq": "FAQ",
     "copyright": "© {{year}} Buro.de. Усі права захищені.",
     "terms": "Умови використання",
-    "cookies": "Налаштування cookies",
+    "cookies": "Політика cookie",
     "legalNav": "Юридичні посилання",
     "payment": "Оплата і повернення",
     "offer": "Публічна оферта"

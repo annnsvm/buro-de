@@ -26,7 +26,15 @@ export const loginThunk = createAsyncThunk<void, LoginPayload>(
 export const startSignupThunk = createAsyncThunk<{ email: string }, SignUpPayload>(
   'auth/startSignup',
   async (
-    { name, email, password, role = 'student', language = 'en', locale = 'en' },
+    {
+      name,
+      email,
+      password,
+      role = 'student',
+      language = 'en',
+      locale = 'en',
+      marketingConsent = false,
+    },
     { rejectWithValue },
   ) => {
     try {
@@ -38,6 +46,7 @@ export const startSignupThunk = createAsyncThunk<{ email: string }, SignUpPayloa
         role,
         language,
         locale,
+        marketingConsent,
       });
       return { email: result.data?.email ?? email };
     } catch (error: unknown) {

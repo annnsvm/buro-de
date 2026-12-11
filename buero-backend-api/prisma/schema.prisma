@@ -131,21 +131,42 @@ enum LessonRequestStatus {
 // ─── Users & Auth ───────────────────────────────────────────────────────────
 
 model User {
-  id               String    @id @default(uuid())
-  email            String    @unique
-  name             String?   @db.VarChar(255)
-  passwordHash     String    @map("password_hash")
+  id               String   @id @default(uuid())
+  email            String   @unique
+  name             String?  @db.VarChar(255)
+  passwordHash     String   @map("password_hash")
   role             Role
-  language         Language  @default(en)
-  stripeCustomerId String?   @map("stripe_customer_id")
-  deletedAt        DateTime? @map("deleted_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
-  updatedAt        DateTime  @updatedAt @map("updated_at")
+  language         Language @default(en)
+  stripeCustomerId String?  @map("stripe_customer_id")
+
+  /// Єдине джерело правди для питання "чи можна слати маркетинг цій людині".
+  /// Решта полів нижче - доказ, а не умова: перевіряти треба лише цей прапорець,
+  /// інакше три умови в різних місцях рано чи пізно розійдуться.
+  marketingConsent            Boolean   @default(false) @map("marketing_consent")
+  /// Коли людина поставила галочку. Це момент реєстрації, а не підтвердження пошти.
+  marketingConsentAt          DateTime? @map("marketing_consent_at")
+  /// IP у момент згоди - DSGVO хоче знати, звідки вона прийшла.
+  marketingConsentIp          String?   @map("marketing_consent_ip")
+  /// Версія формулювання з marketing-consent.ts.
+  marketingConsentVersion     String?   @map("marketing_consent_version")
+  /// Дослівний текст, який людина бачила. Дублює версію навмисно: версія зручна
+  /// для вибірок, а текст лишається читабельним навіть якщо константу колись
+  /// перепишуть. Доказ, якого не записали, назад не дістанеш.
+  marketingConsentText        String?   @map("marketing_consent_text")
+  /// Коли пошту підтвердили кодом. До цього моменту маркетинг не шлемо нікому:
+  /// підтвердження реєстрації для нас і є другим кроком double opt-in.
+  marketingConsentConfirmedAt DateTime? @map("marketing_consent_confirmed_at")
+  /// Коли відписалися. Лишається назавжди, щоб було видно, що згода була і зникла.
+  marketingUnsubscribedAt     DateTime? @map("marketing_unsubscribed_at")
+
+  deletedAt DateTime? @map("deleted_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
 
   refreshTokens           RefreshToken[]
   studentProfile          StudentProfile?
   teacherProfile          TeacherProfile?
-  coursesCreated          Course[]           @relation("CourseCreator")
+  coursesCreated          Course[]              @relation("CourseCreator")
   userCourseAccess        UserCourseAccess[]
   subscriptions           Subscription[]
   payments                Payment[]
@@ -155,17 +176,17 @@ model User {
   speakingRecordings      SpeakingRecording[]
   lessonNotes             LessonNote[]
   writingCheckGrants      WritingCheckGrant[]
-  writingCheckGrantsGiven WritingCheckGrant[] @relation("WritingCheckGrantedBy")
-  lessonRequestsAsStudent LessonRequest[]    @relation("LessonRequestStudent")
-  lessonRequestsAsTeacher LessonRequest[]    @relation("LessonRequestTeacher")
+  writingCheckGrantsGiven WritingCheckGrant[]   @relation("WritingCheckGrantedBy")
+  lessonRequestsAsStudent LessonRequest[]       @relation("LessonRequestStudent")
+  lessonRequestsAsTeacher LessonRequest[]       @relation("LessonRequestTeacher")
   placementResults        PlacementResult[]
   vocabularyEntries       UserVocabularyEntry[]
   questionAttempts        QuestionAttempt[]
+  resumePoints            CourseResumePoint[]
 
   @@index([email])
   @@index([stripeCustomerId])
   @@map("users")
-  resumePoints       CourseResumePoint[]
 }
 
 /// A password reset in progress: the code that was emailed, and nothing else.
@@ -217,8 +238,17 @@ model PendingRegistration {
   codeHash     String   @map("code_hash")
   expiresAt    DateTime @map("expires_at")
   attempts     Int      @default(0)
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  /// User з'являється лише після підтвердження коду, тож згоду доводиться
+  /// потримати тут і перенести при верифікації - інакше галочка губиться між
+  /// двома кроками реєстрації.
+  marketingConsent        Boolean   @default(false) @map("marketing_consent")
+  marketingConsentAt      DateTime? @map("marketing_consent_at")
+  marketingConsentIp      String?   @map("marketing_consent_ip")
+  marketingConsentVersion String?   @map("marketing_consent_version")
+  marketingConsentText    String?   @map("marketing_consent_text")
+  createdAt               DateTime  @default(now()) @map("created_at")
+  updatedAt               DateTime  @updatedAt @map("updated_at")
 
   @@index([expiresAt])
   @@map("pending_registrations")
@@ -254,13 +284,13 @@ model TeacherProfile {
 // ─── Courses, Modules & Materials ────────────────────────────────────────────
 
 model Course {
-  id               String         @id @default(uuid())
-  teacherId        String?        @map("teacher_id")
-  title            String
-  description      String?
-  language         Language
-  isPublished      Boolean        @default(false) @map("is_published")
-  price            Decimal?       @db.Decimal(10, 2)
+  id                   String   @id @default(uuid())
+  teacherId            String?  @map("teacher_id")
+  title                String
+  description          String?
+  language             Language
+  isPublished          Boolean  @default(false) @map("is_published")
+  price                Decimal? @db.Decimal(10, 2)
   /// Whether this is an integration course rather than a language course.
   ///
   /// It is the one thing that decides which half of the catalogue a course appears in, and
@@ -268,13 +298,13 @@ model Course {
   /// which made a split the students see depend on a teacher spelling a word - with the
   /// right capitals, because the server matched the tag exactly while the page matched it
   /// loosely. A column cannot be misspelled.
-  isIntegration    Boolean        @default(false) @map("is_integration")
+  isIntegration        Boolean  @default(false) @map("is_integration")
   /// Where the course starts on the CEFR ladder.
-  level            Level?
+  level                Level?
   /// The highest level the course reaches, when it spans more than one - an integration
   /// course may run from A2 to B1. Null means it sits at `level` alone. Together the two
   /// describe a range, which is what the catalogue draws and filters on.
-  levelTo          Level?         @map("level_to")
+  levelTo              Level?   @map("level_to")
   /// How long the course is, in whole hours, as the catalogue shows it.
   ///
   /// Normally not typed by anyone: the editor adds up the length of every video and writes
@@ -282,43 +312,43 @@ model Course {
   /// wrong in the cases a sum cannot know about - a course whose work is in the writing
   /// tasks rather than the watching, or one still being filmed, where the honest figure is
   /// the one the author intends rather than the one uploaded so far.
-  durationHours    Int?           @map("duration_hours")
+  durationHours        Int?     @map("duration_hours")
   /// Whether the hours above were set by hand.
   ///
   /// Without this the automatic sum would quietly overwrite the author's own figure the
   /// next time anything in the course moved - including simply opening it in the editor,
   /// which syncs on load. True means the sum stops writing and the number stands until the
   /// author puts it back to automatic.
-  durationHoursManual Boolean     @default(false) @map("duration_hours_manual")
+  durationHoursManual  Boolean  @default(false) @map("duration_hours_manual")
   /// How many modules from the start of the course a trial opens.
   ///
   /// On the course rather than in the code because the right number depends on how long the
   /// course is: two modules out of nine is a sample, two out of two is the whole thing given
   /// away. The rule stays positional - the first N modules in display order - so reordering
   /// modules moves the boundary, and 0 means a trial opens nothing at all.
-  trialModuleCount Int        @default(2) @map("trial_module_count")
+  trialModuleCount     Int      @default(2) @map("trial_module_count")
   /// How many times a student may send one writing task to be checked, for the whole time they
   /// have access. Three is the first attempt and two rewrites.
   ///
   /// On the course rather than in the code so it can be changed without a developer, and on the
   /// course rather than on the task because it is a decision about what the course costs to run,
   /// not about one letter.
-  writingChecksPerTask Int        @default(3) @map("writing_checks_per_task")
-  imageUrl         String?        @map("image_url")
-  stripeProductId  String?        @map("stripe_product_id")
-  stripePriceId    String?        @map("stripe_price_id")
-  orderIndex       Int            @default(0) @map("order_index")
-  createdAt        DateTime       @default(now()) @map("created_at")
-  updatedAt        DateTime       @updatedAt @map("updated_at")
+  writingChecksPerTask Int      @default(3) @map("writing_checks_per_task")
+  imageUrl             String?  @map("image_url")
+  stripeProductId      String?  @map("stripe_product_id")
+  stripePriceId        String?  @map("stripe_price_id")
+  orderIndex           Int      @default(0) @map("order_index")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
 
-  teacher            User?                @relation("CourseCreator", fields: [teacherId], references: [id], onDelete: SetNull)
-  modules            CourseModule[]
-  userCourseAccess   UserCourseAccess[]
-  subscriptions      Subscription[]
-  payments           Payment[]
-  courseProgress     CourseProgress[]
-  resumePoints       CourseResumePoint[]
-  vocabularyEntries  UserVocabularyEntry[]
+  teacher           User?                 @relation("CourseCreator", fields: [teacherId], references: [id], onDelete: SetNull)
+  modules           CourseModule[]
+  userCourseAccess  UserCourseAccess[]
+  subscriptions     Subscription[]
+  payments          Payment[]
+  courseProgress    CourseProgress[]
+  resumePoints      CourseResumePoint[]
+  vocabularyEntries UserVocabularyEntry[]
 
   @@index([teacherId])
   @@index([level])
@@ -341,50 +371,50 @@ model CourseModule {
 }
 
 model CourseMaterial {
-  id         String             @id @default(uuid())
-  moduleId   String             @map("module_id")
-  type       CourseMaterialType
-  title      String
-  content    Json // JSON/JSONB: scenario nodes, video youtube_video_id, etc.
+  id               String             @id @default(uuid())
+  moduleId         String             @map("module_id")
+  type             CourseMaterialType
+  title            String
+  content          Json // JSON/JSONB: scenario nodes, video youtube_video_id, etc.
   /// Only meaningful for type = quiz; null elsewhere.
-  quizMode   QuizMode?          @map("quiz_mode")
+  quizMode         QuizMode?          @map("quiz_mode")
   /// Percent needed to pass, for a test. Null means there is nothing to fail.
-  passingScore Int?             @map("passing_score")
+  passingScore     Int?               @map("passing_score")
   /// The material this one hangs under in the lesson list - a practice under its video.
   ///
   /// Nullable, and that is the point: a practice with no parent simply sits in the module
   /// as quizzes always have. Nothing needs moving for the nesting to arrive, and a lesson
   /// without practice is just a video with no children.
-  parentMaterialId String?      @map("parent_material_id")
-  orderIndex Int                @map("order_index")
+  parentMaterialId String?            @map("parent_material_id")
+  orderIndex       Int                @map("order_index")
   /// When this material became visible to students, or null while it is still a draft.
   ///
   /// A CSV import creates the material and its contents together, and the contents were
   /// already drafts - but the material itself appeared in the lesson list at once, so a
   /// student saw an empty practice with nothing in it. The material now waits with them,
   /// and the whole module is published in one act.
-  publishedAt DateTime?         @map("published_at")
-  createdAt  DateTime           @default(now()) @map("created_at")
-  updatedAt  DateTime           @updatedAt @map("updated_at")
+  publishedAt      DateTime?          @map("published_at")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
 
-  module         CourseModule          @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  module             CourseModule         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   /// Deleting a video takes its practice with it: a practice with no lesson is unreachable.
-  parentMaterial CourseMaterial?       @relation("MaterialChildren", fields: [parentMaterialId], references: [id], onDelete: Cascade)
-  children       CourseMaterial[]      @relation("MaterialChildren")
-  courseProgress CourseProgress[]
-  quizAttempts   QuizAttempt[]
+  parentMaterial     CourseMaterial?      @relation("MaterialChildren", fields: [parentMaterialId], references: [id], onDelete: Cascade)
+  children           CourseMaterial[]     @relation("MaterialChildren")
+  courseProgress     CourseProgress[]
+  quizAttempts       QuizAttempt[]
   writingSubmissions WritingSubmission[]
-  attachments    MaterialAttachment[]
-  questions      Question[]
-  lessonNotes    LessonNote[]
+  attachments        MaterialAttachment[]
+  questions          Question[]
+  lessonNotes        LessonNote[]
   writingCheckGrants WritingCheckGrant[]
-  practiceElements PracticeElement[]
+  practiceElements   PracticeElement[]
+  resumePoints       CourseResumePoint[]
 
   @@index([moduleId])
   @@index([moduleId, publishedAt])
   @@index([parentMaterialId])
   @@map("course_materials")
-  resumePoints     CourseResumePoint[]
 }
 
 model MaterialAttachment {
@@ -410,23 +440,22 @@ model MaterialAttachment {
 // ─── Access & Billing ───────────────────────────────────────────────────────
 
 model UserCourseAccess {
-  id             String               @id @default(uuid())
-  userId         String               @map("user_id")
-  courseId       String               @map("course_id")
-  accessType     UserCourseAccessType @map("access_type")
-  trialEndsAt    DateTime?            @map("trial_ends_at")
-  subscriptionId String?              @map("subscription_id")
-  paymentId      String?              @map("payment_id")
+  id                 String               @id @default(uuid())
+  userId             String               @map("user_id")
+  courseId           String               @map("course_id")
+  accessType         UserCourseAccessType @map("access_type")
+  trialEndsAt        DateTime?            @map("trial_ends_at")
+  subscriptionId     String?              @map("subscription_id")
+  paymentId          String?              @map("payment_id")
   /**
    * When a teacher opened this course by hand, rather than it being paid for.
-   *
    * `accessType` stays `purchase`, because that is what the access *is* - the whole course,
    * with nothing withheld - and every place that reads it keeps working untouched. But the
    * student list has to tell the two apart: marking a hand-granted course as "bought" would
    * put people who never paid into the sales figures.
    */
-  grantedByTeacherAt DateTime?         @map("granted_by_teacher_at")
-  createdAt      DateTime             @default(now()) @map("created_at")
+  grantedByTeacherAt DateTime?            @map("granted_by_teacher_at")
+  createdAt          DateTime             @default(now()) @map("created_at")
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   course       Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
@@ -464,33 +493,33 @@ model Subscription {
 }
 
 model Payment {
-  id             String   @id @default(uuid())
-  userId         String   @map("user_id")
-  courseId       String?  @map("course_id")
-  subscriptionId String?  @map("subscription_id")
-  provider       String   @default("wayforpay")
+  id                 String    @id @default(uuid())
+  userId             String    @map("user_id")
+  courseId           String?   @map("course_id")
+  subscriptionId     String?   @map("subscription_id")
+  provider           String    @default("wayforpay")
   /// orderReference у WayForPay; історичні Stripe-платежі мають null
-  orderReference String?  @unique @map("order_reference")
+  orderReference     String?   @unique @map("order_reference")
   /// Історичні Stripe-платежі; для WayForPay не заповнюється
-  stripeInvoiceId String? @unique @map("stripe_invoice_id")
-  amount         Decimal  @db.Decimal(10, 2)
-  currency       String
-  status         String
+  stripeInvoiceId    String?   @unique @map("stripe_invoice_id")
+  amount             Decimal   @db.Decimal(10, 2)
+  currency           String
+  status             String
   /// Коли подію Purchase віддали браузеру для Meta Ads. Проставляється один раз
   /// на замовлення, тож перезавантаження сторінки успіху не шле її вдруге.
   purchaseReportedAt DateTime? @map("purchase_reported_at")
   /// Коли ту саму подію надіслали в Meta з сервера (Conversions API). Окремий
   /// лічильник від браузерного: обидві події шлються навмисно, Meta склеює їх
   /// за event_id, і кожна має свою гарантію "рівно один раз".
-  capiReportedAt DateTime? @map("capi_reported_at")
+  capiReportedAt     DateTime? @map("capi_reported_at")
   /// Cookie Meta із браузера студента, зняті в момент створення оплати.
   /// Webhook приходить із серверів WayForPay, де жодних cookie студента немає,
   /// тож без цього серверна подія не має за що зачепитися. Не хешуються.
-  fbp String? @map("fbp")
-  fbc String? @map("fbc")
+  fbp                String?   @map("fbp")
+  fbc                String?   @map("fbc")
   /// User-Agent студента з запиту на створення оплати. Meta вимагає його для
   /// подій з action_source "website". IP навмисно не зберігаємо.
-  clientUserAgent String? @map("client_user_agent")
+  clientUserAgent    String?   @map("client_user_agent")
   /// Що студент відповів на банер cookie в момент створення оплати:
   /// "granted", "denied" або "unanswered". Надсилаємо в Meta лише "granted" -
   /// інакше банер нічого не вирішував би.
@@ -502,9 +531,9 @@ model Payment {
   /// бачить, а дані, яких не записали, назад не дістанеш.
   ///
   /// null - оплати, створені до появи банера, і клієнти зі старим бандлом.
-  adsConsent String? @map("ads_consent")
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  adsConsent         String?   @map("ads_consent")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
   user             User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   course           Course?            @relation(fields: [courseId], references: [id], onDelete: SetNull)
@@ -587,37 +616,37 @@ model CourseProgress {
 /// asked - a submission turned away by the free length check leaves no trace and costs the
 /// student nothing.
 model WritingSubmission {
-  id               String   @id @default(uuid())
-  userId           String   @map("user_id")
-  courseMaterialId String   @map("course_material_id")
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  courseMaterialId  String   @map("course_material_id")
   /// What the student wrote, kept so they can read their attempt back.
-  text             String
+  text              String
   /// SHA-256 of the normalised text. Sending the same letter twice returns the stored
   /// result instead of paying for it again.
-  textHash         String   @map("text_hash")
-  score            Int
-  maxScore         Int      @map("max_score")
+  textHash          String   @map("text_hash")
+  score             Int
+  maxScore          Int      @map("max_score")
   /// One verdict per criterion, as the grader returned it.
-  assessment       Json
+  assessment        Json
   /// What the call cost, kept per attempt so a month's spend can be reported rather than
   /// estimated. The model is stored with the tokens because the two are only meaningful
   /// together: the same token count costs twice as much on one model as on another.
-  model            String?
-  inputTokens      Int      @map("input_tokens")
-  outputTokens     Int      @map("output_tokens")
+  model             String?
+  inputTokens       Int      @map("input_tokens")
+  outputTokens      Int      @map("output_tokens")
   /// Tokens written to the prompt cache, billed at 1.25x. Only the first call of a prefix pays.
-  cacheWriteTokens Int      @default(0) @map("cache_write_tokens")
+  cacheWriteTokens  Int      @default(0) @map("cache_write_tokens")
   /// Tokens served from the cache, billed at about a twentieth of the input price.
-  cacheReadTokens  Int      @default(0) @map("cache_read_tokens")
-  createdAt        DateTime @default(now()) @map("created_at")
+  cacheReadTokens   Int      @default(0) @map("cache_read_tokens")
+  createdAt         DateTime @default(now()) @map("created_at")
   /// Set when the letter answers a writing task inside a practice block rather than a
   /// writing material of its own. A practice may hold more than one, so the attempt window
   /// has to be per task; counting by material alone would let one letter spend another's
   /// attempts.
-  practiceElementId String? @map("practice_element_id")
+  practiceElementId String?  @map("practice_element_id")
 
-  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courseMaterial CourseMaterial @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseMaterial  CourseMaterial   @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
   practiceElement PracticeElement? @relation(fields: [practiceElementId], references: [id], onDelete: Cascade)
 
   /// Serves both the attempt window for one task and reading the best result back.
@@ -661,50 +690,50 @@ model SpeakingRecording {
 }
 
 model PracticeElement {
-  id         String              @id @default(uuid())
-  materialId String              @map("material_id")
+  id            String              @id @default(uuid())
+  materialId    String              @map("material_id")
   /// When this text, recording or task became visible to students; null while a draft.
   /// The same rule as a question: new is hidden, a correction to something already
   /// published is not.
-  publishedAt DateTime?          @map("published_at")
-  block      PracticeBlock
-  kind       PracticeElementKind
+  publishedAt   DateTime?           @map("published_at")
+  block         PracticeBlock
+  kind          PracticeElementKind
   /// Shown as the heading above the text or the player.
-  title      String
+  title         String
   /// The text to read. Empty for an audio, whose file is in `audioUrl` instead.
-  body       String?
+  body          String?
   /// Where the mp3 lives once the listening block arrives.
-  audioUrl   String?             @map("audio_url")
+  audioUrl      String?             @map("audio_url")
   /// The file the author's CSV named, before anyone has uploaded it. A recording arrives in
   /// two halves - the row that describes it and the file itself - and this is how the second
   /// half finds the first.
-  audioFileName String?          @map("audio_file_name")
+  audioFileName String?             @map("audio_file_name")
   /// Opened only after every question about this audio has been answered.
-  transcript String?
+  transcript    String?
   /// For a speaking prompt: a full-marks answer, and the words to lean on.
-  sampleAnswer String?           @map("sample_answer")
-  hints      String?
+  sampleAnswer  String?             @map("sample_answer")
+  hints         String?
   /// For a writing task: the rubric, one sentence per criterion, in the author's order.
   /// It is shown to the student before they write, sent to the grader, and quoted back in
   /// the result, so all three read the same words. Empty for every other kind.
-  criteria   String[]            @default([])
+  criteria      String[]            @default([])
   /// The length the body of the letter must fall within. Counted rather than judged, so a
   /// mark never rests on the grader having counted sentences correctly.
-  minSentences Int?              @map("min_sentences")
-  maxSentences Int?              @map("max_sentences")
+  minSentences  Int?                @map("min_sentences")
+  maxSentences  Int?                @map("max_sentences")
   /// The author's instructions to whoever marks this task: how to count sentences for this one
   /// lesson, which mistakes to catch, which to let pass, and which grammar has not been taught
   /// yet and so must not cost a mark. Per-task rules the rubric cannot carry on its own.
   ///
   /// It goes to the checker and nowhere else. It names the very mistakes the text is about to
   /// be checked for, so no route a student can call may select it.
-  checkerNote  String?           @map("checker_note")
-  orderIndex Int                 @default(0) @map("order_index")
-  createdAt  DateTime            @default(now()) @map("created_at")
-  updatedAt  DateTime            @updatedAt @map("updated_at")
+  checkerNote   String?             @map("checker_note")
+  orderIndex    Int                 @default(0) @map("order_index")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
 
-  material  CourseMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
-  questions Question[]
+  material    CourseMaterial      @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  questions   Question[]
   submissions WritingSubmission[]
   recordings  SpeakingRecording[]
   checkGrants WritingCheckGrant[]
@@ -716,18 +745,18 @@ model PracticeElement {
 }
 
 model QuizAttempt {
-  id               String    @id @default(uuid())
-  userId           String    @map("user_id")
-  courseMaterialId String    @map("course_material_id")
+  id               String         @id @default(uuid())
+  userId           String         @map("user_id")
+  courseMaterialId String         @map("course_material_id")
   /// Which block of a practice this sitting is. Null for a quiz or a test, which are
   /// answered whole - and null on every attempt made before practices had blocks.
   block            PracticeBlock?
-  score            Decimal?  @db.Decimal(5, 2)
-  answersSnapshot  Json?     @map("answers_snapshot") // JSONB for resume
-  completedAt      DateTime? @map("completed_at")
-  createdAt        DateTime  @default(now()) @map("created_at")
+  score            Decimal?       @db.Decimal(5, 2)
+  answersSnapshot  Json?          @map("answers_snapshot") // JSONB for resume
+  completedAt      DateTime?      @map("completed_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
 
-  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   courseMaterial   CourseMaterial    @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
   questionAttempts QuestionAttempt[]
 
@@ -801,10 +830,10 @@ model WritingCheckGrant {
   grantedById       String?  @map("granted_by_id")
   createdAt         DateTime @default(now()) @map("created_at")
 
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  material  CourseMaterial  @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  material  CourseMaterial   @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
   element   PracticeElement? @relation(fields: [practiceElementId], references: [id], onDelete: Cascade)
-  grantedBy User?           @relation("WritingCheckGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  grantedBy User?            @relation("WritingCheckGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
 
   @@index([userId, courseMaterialId, practiceElementId])
   @@map("writing_check_grants")
@@ -873,25 +902,25 @@ model PlacementResult {
 ///   fill_blank / text_input      -> {}
 ///   ordering                     -> { tokens: [string] }
 model Question {
-  id              String       @id
-  materialId      String       @map("material_id")
+  id              String        @id
+  materialId      String        @map("material_id")
   /// When this question became visible to students, or null while it is still a draft.
   ///
   /// Everything arrives unpublished - a CSV import of fifty questions shows a student
   /// nothing until the teacher says so. Editing a question that is already published does
   /// not take it back: a typo fixed is meant to reach the student at once.
-  publishedAt     DateTime?    @map("published_at")
-  type            QuestionType @default(single_choice)
+  publishedAt     DateTime?     @map("published_at")
+  type            QuestionType  @default(single_choice)
   prompt          String
   payload         Json
   /// Every answer counted as correct. For multi_choice one entry is the whole set of
   /// option ids, sorted and comma-joined; for written types, each accepted wording.
-  acceptedAnswers String[]     @default([]) @map("accepted_answers")
+  acceptedAnswers String[]      @default([]) @map("accepted_answers")
   /// Shown after answering. The authored content already carries these.
   explanation     String?
-  points          Int          @default(1)
+  points          Int           @default(1)
   /// Topic tags such as "weil" or "praeteritum", for per-topic reporting later.
-  skills          String[]     @default([])
+  skills          String[]      @default([])
   /// Which block of the practice this belongs to. Every question written before blocks
   /// existed is grammar practice, so that is the default and nothing had to be migrated.
   block           PracticeBlock @default(grammatik)
@@ -901,13 +930,13 @@ model Question {
   /// The section of the test this task belongs to, verbatim from the author's file -
   /// e.g. "ЧАСТИНА 2 · dass і das". A failed test is reported part by part, so the
   /// student is told which topic let them down rather than only a number.
-  partTitle       String?      @map("part_title")
+  partTitle       String?       @map("part_title")
   /// Which lesson to go back over when this part is weak, e.g. "4.1, 4.2 і 4.3".
   /// Authored in an optional CSV column; absent until the author adds it.
-  reviewLesson    String?      @map("review_lesson")
-  orderIndex      Int          @default(0) @map("order_index")
-  createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
+  reviewLesson    String?       @map("review_lesson")
+  orderIndex      Int           @default(0) @map("order_index")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
 
   material CourseMaterial    @relation(fields: [materialId], references: [id], onDelete: Cascade)
   element  PracticeElement?  @relation(fields: [elementId], references: [id], onDelete: SetNull)
