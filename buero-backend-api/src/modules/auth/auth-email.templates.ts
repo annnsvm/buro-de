@@ -409,17 +409,19 @@ export function buildWelcomeEmail(opts: {
   const title = locale === "uk" ? "Вітаємо в Büro.de" : "Welcome to Büro.de";
   const subject =
     locale === "uk"
-      ? "Вітаємо! Ти з нами на Büro.de"
-      : "Welcome - you have joined Büro.de";
+      ? "Твій перший модуль уже відкритий"
+      : "Your first module is already open";
   const hello = locale === "uk" ? `Привіт, ${name}!` : `Hi ${name}!`;
   const body =
     locale === "uk"
-      ? "Реєстрацію підтверджено. Раді, що ти приєднався до платформи - тепер можна обирати курс і починати вчитися німецьку."
-      : "Your registration is confirmed. Welcome to the platform - you can now pick a course and start learning German.";
+      ? "Пошту підтверджено, акаунт твій. Перший модуль у кожному курсі відкритий безкоштовно - платити, щоб його пройти, не треба."
+      : "Your address is confirmed and the account is yours. The first module of every course is open for free - you do not have to pay to work through it.";
   const next =
     locale === "uk"
-      ? "Заходь на сайт, коли буде зручно, і продовжуй з того місця, де зупинився."
-      : "Come back whenever you are ready and continue from where you left off.";
+      ? "Обери курс і пройди перший модуль сьогодні. Це близько пʼятнадцяти хвилин, і саме після них стає видно, чи підходить тобі такий формат."
+      : "Pick a course and work through the first module today. It takes about fifteen minutes, and that is what shows you whether this way of learning suits you.";
+  const cta = locale === "uk" ? "Обрати курс" : "Pick a course";
+  const coursesUrl = `${opts.siteUrl.replace(/\/$/, "")}/courses`;
   const footerNote =
     locale === "uk"
       ? "Ти отримав цей лист, бо щойно створив обліковий запис на Büro.de."
@@ -429,6 +431,7 @@ export function buildWelcomeEmail(opts: {
     <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(hello)}</p>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(body)}</p>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(next)}</p>
+    <p style="margin:22px 0;"><a href="${escapeHtml(coursesUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${BRAND.coral};color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>
   `;
 
   return {
@@ -441,6 +444,6 @@ export function buildWelcomeEmail(opts: {
       footerNote,
       locale,
     }),
-    text: [title, "", hello, body, next].join("\n"),
+    text: [title, "", hello, body, next, "", cta + ": " + coursesUrl].join("\n"),
   };
 }

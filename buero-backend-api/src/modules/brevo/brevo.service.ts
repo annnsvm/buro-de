@@ -127,13 +127,16 @@ export class BrevoService {
   /**
    * Надіслати подію, на яку в Brevo навішується автоматизація.
    *
-   * Увага: документація Brevo ніде прямо не стверджує, що події з /v3/events
-   * запускають Marketing Automation - там сказано лише, що події з
-   * ecommerce-іменами не запускають ecommerce-сценаріїв. Поки це не
-   * перевірено на живому акаунті з реальним сценарієм, вважати це доведеним
-   * не можна. Якщо виявиться, що не запускають, альтернатива - ендпойнт
-   * in-automate.brevo.com/api/v2/trackEvent, який хоче окремий ma-key.
-   * Тіло запиту тут зібрано так, щоб міняти довелося лише цей метод.
+   * Перевірено на живому акаунті 11.12.2026: після першої ж події
+   * user_registered вона з'явилася серед тригерів Custom event, а всі три
+   * властивості з event_properties - серед фільтрів. Brevo сам підписує той
+   * список словами "Only events that have been received at least once in
+   * Brevo will appear here", тож це саме наші події, а не збіг назв.
+   *
+   * Документація цього ніде не стверджує, тому запис тут: інакше наступного
+   * разу хтось знову витратить вечір, щоб дійти до того самого висновку.
+   * Запасний варіант, якби не спрацювало, - ендпойнт
+   * in-automate.brevo.com/api/v2/trackEvent з окремим ma-key.
    */
   async trackEvent(event: BrevoEvent): Promise<boolean> {
     if (this.skip()) return false;
@@ -147,6 +150,47 @@ export class BrevoService {
           ? { contact_properties: event.contactProperties }
           : {}),
         ...(event.properties ? { event_properties: event.properties } : {}),
+      },
+    });
+  }
+
+  /**
+   * Надіслати один службовий лист: код підтвердження, відновлення пароля.
+   *
+   * Повертає true/false, а не кидає, як і решта методів тут. Але поводитися з
+   * відповіддю треба інакше, ніж із контактами: лист із кодом - це не фонова
+   * синхронізація, без нього людина просто не зареєструється. Тому той, хто
+   * викликає, зобов'язаний перевірити результат і сказати про невдачу вголос.
+   *
+   * Brevo відповідає 201, а не 200 - call() дивиться на response.ok, тож це
+   * однаково вважається успіхом.
+   */
+  async sendTransactional(params: {
+    to: string;
+    toName?: string | null;
+    subject: string;
+    html: string;
+    text: string;
+    senderEmail: string;
+    senderName: string;
+    replyTo?: string;
+  }): Promise<boolean> {
+    if (this.skip()) return false;
+
+    return this.call("/smtp/email", {
+      method: "POST",
+      body: {
+        sender: { email: params.senderEmail, name: params.senderName },
+        to: [
+          {
+            email: params.to,
+            ...(params.toName ? { name: params.toName } : {}),
+          },
+        ],
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text,
+        ...(params.replyTo ? { replyTo: { email: params.replyTo } } : {}),
       },
     });
   }

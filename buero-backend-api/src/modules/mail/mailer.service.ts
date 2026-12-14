@@ -7,6 +7,7 @@ import { ConfigService } from "@nestjs/config";
 import { existsSync } from "fs";
 import { join } from "path";
 import nodemailer, { type Transporter } from "nodemailer";
+import { BrevoService } from "../brevo/brevo.service";
 
 const LOGO_CID = "buro-logo";
 
@@ -23,7 +24,43 @@ export class MailerService {
   private readonly logger = new Logger(MailerService.name);
   private transporter: Transporter | null = null;
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly brevo: BrevoService,
+  ) {}
+
+  /**
+   * Через що йдуть листи.
+   *
+   * Є ключ Brevo - йдемо через Brevo: там підписаний домен, видно доставку і
+   * один рахунок на всю пошту. Немає ключа - лишається Gmail, як було. Це не
+   * ввічливість до старого коду: на машині розробника й у тестах ключа немає
+   * і бути не повинно, а реєстрація має працювати й там.
+   */
+  private usesBrevo(): boolean {
+    return this.brevo.isConfigured();
+  }
+
+  /**
+   * Відправник у двох полях замість рядка.
+   *
+   * MAIL_FROM лежить у звичному для пошти вигляді `Назва <адреса>`, а Brevo
+   * хоче імʼя й адресу окремо. Розбираємо тут, щоб не заводити ще дві змінні
+   * оточення і не просити переписувати те, що вже налаштоване.
+   */
+  private senderParts(): { email: string; name: string } {
+    const raw = (
+      this.config.get<string>("MAIL_FROM") ??
+      `Büro.de <${this.config.get<string>("SMTP_USER") ?? "burode452@gmail.com"}>`
+    ).trim();
+
+    const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(raw);
+    if (match) {
+      return { name: match[1].trim() || "Büro.de", email: match[2].trim() };
+    }
+    /** Без кутових дужок це просто адреса. */
+    return { name: "Büro.de", email: raw.replace(/^"|"$/g, "") };
+  }
 
   isTestMode(): boolean {
     return (
@@ -41,6 +78,19 @@ export class MailerService {
   }
 
   resolveLogo(): { logoUrl: string; attachments: Array<Record<string, unknown>> } {
+    /**
+     * Brevo не вміє вкладених картинок через cid - ні через API, ні через свій
+     * SMTP. Тож коли листи йдуть через нього, логотип має бути звичайним
+     * посиланням, інакше в листі буде порожній прямокутник.
+     *
+     * Формат навмисно png, а не webp, який лежить на сайті: webp не показують
+     * Outlook і старіші Apple Mail, а лист із кодом підтвердження - останнє
+     * місце, де можна дозволити собі биту картинку.
+     */
+    if (this.usesBrevo()) {
+      return { logoUrl: this.publicLogoUrl(), attachments: [] };
+    }
+
     const candidates = [
       join(process.cwd(), "assets/email/logo-dark.png"),
       join(__dirname, "../../../assets/email/logo-dark.png"),
@@ -67,13 +117,14 @@ export class MailerService {
     }
 
     this.logger.warn("Email logo file not found; falling back to MAIL_LOGO_URL");
-    const siteUrl = this.getSiteUrl();
-    return {
-      logoUrl:
-        this.config.get<string>("MAIL_LOGO_URL") ??
-        `${siteUrl}/images/logo_light.webp`,
-      attachments: [],
-    };
+    return { logoUrl: this.publicLogoUrl(), attachments: [] };
+  }
+
+  private publicLogoUrl(): string {
+    return (
+      this.config.get<string>("MAIL_LOGO_URL") ??
+      `${this.getSiteUrl()}/images/logo_email.png`
+    );
   }
 
   private getTransporter(): Transporter {
@@ -110,6 +161,40 @@ export class MailerService {
       this.config.get<string>("CONTACT_INBOX") ??
       this.config.get<string>("SMTP_USER") ??
       "burode452@gmail.com";
+    /**
+     * Куди піде відповідь. Адреса відправника живе на домені, у якого немає
+     * MX-записів, тобто вхідної пошти там фізично немає - лист у відповідь
+     * відбився б. Тому за замовчуванням відповіді ведуть у справжню скриньку.
+     * Те, що передали явно (форма контактів кладе туди адресу відвідувача),
+     * важливіше і не чіпається.
+     */
+    const replyTo = payload.replyTo ?? inbox;
+
+    if (this.usesBrevo()) {
+      const sender = this.senderParts();
+      const sent = await this.brevo.sendTransactional({
+        to: payload.to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+        senderEmail: sender.email,
+        senderName: sender.name,
+        replyTo,
+      });
+      /**
+       * Тут, на відміну від синхронізації контактів, мовчати не можна: без
+       * цього листа людина не отримає коду і не зареєструється. Хай краще
+       * форма скаже "спробуйте ще раз", ніж людина чекатиме на лист, якого
+       * ніколи не буде.
+       */
+      if (!sent) {
+        throw new ServiceUnavailableException(
+          "Could not send email. Please try again later.",
+        );
+      }
+      return;
+    }
+
     const from =
       this.config.get<string>("MAIL_FROM") ??
       `"Büro.de" <${this.config.get<string>("SMTP_USER") ?? inbox}>`;
@@ -119,7 +204,7 @@ export class MailerService {
       await this.getTransporter().sendMail({
         from,
         to: payload.to,
-        replyTo: payload.replyTo,
+        replyTo,
         subject: payload.subject,
         text: payload.text,
         html: payload.html,
