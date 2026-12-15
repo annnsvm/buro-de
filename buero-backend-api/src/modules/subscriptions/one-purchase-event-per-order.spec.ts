@@ -1,5 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PrismaService } from "src/prisma/prisma.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { MailerService } from "../mail/mailer.service";
 import { MetaConversionsService } from "../meta-ads/meta-conversions.service";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
@@ -53,6 +54,15 @@ describe("reporting a purchase to the ads", () => {
           useValue: {
             isConfigured: jest.fn(() => false),
             sendPurchase: jest.fn(),
+          },
+        },
+        {
+          /** Nothing goes to Brevo from these tests either; it has its own spec. */
+          provide: BrevoService,
+          useValue: {
+            isConfigured: jest.fn(() => false),
+            trackEvent: jest.fn(),
+            upsertContact: jest.fn(),
           },
         },
         {
