@@ -1,3 +1,5 @@
+import { escapeHtml, paperLayout, paragraph } from "../mail/paper-layout";
+
 type EmailCopy = {
   userSubject: string;
   userTitle: string;
@@ -42,24 +44,15 @@ const COPY: Record<"uk" | "en", EmailCopy> = {
 };
 
 const BRAND = {
-  coral: "#E76E50",
   coralDark: "#C4553A",
   ink: "#1A1918",
-  muted: "#6B6560",
   soft: "#F7F3F0",
-  white: "#FFFFFF",
-  border: "#E8E2DC",
 };
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
+/**
+ * Обидва листи форми - у «Паперовому столі» (див. paper-layout.ts), як і решта
+ * пошти Büro.de. logoUrl лишається в параметрах, щоб не чіпати contact.service.
+ */
 function layout(opts: {
   logoUrl: string;
   title: string;
@@ -67,69 +60,19 @@ function layout(opts: {
   copy: EmailCopy;
   siteUrl: string;
   year: number;
+  language: "uk" | "en";
+  preheader: string;
+  footerNote: string;
 }): string {
-  const { logoUrl, title, bodyHtml, copy, siteUrl, year } = opts;
-  const privacyUrl = `${siteUrl}/privacy`;
-  const termsUrl = `${siteUrl}/terms`;
-  const instagramUrl = "https://www.instagram.com/buro.de.german/";
-
-  return `<!DOCTYPE html>
-<html lang="uk">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(title)}</title>
-</head>
-<body style="margin:0;padding:0;background:${BRAND.soft};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${BRAND.ink};">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${BRAND.soft};padding:32px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:${BRAND.white};border-radius:16px;overflow:hidden;border:1px solid ${BRAND.border};">
-          <tr>
-            <td style="background:${BRAND.white};padding:28px 32px;text-align:center;border-bottom:3px solid ${BRAND.coral};">
-              <img src="${escapeHtml(logoUrl)}" alt="Büro.de" width="140" height="56" style="display:inline-block;height:56px;width:auto;max-width:180px;border:0;" />
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:32px 32px 8px;text-align:left;">
-              <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${BRAND.ink};font-weight:700;">${escapeHtml(title)}</h1>
-              ${bodyHtml}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:8px 32px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${BRAND.soft};border-radius:12px;">
-                <tr>
-                  <td style="padding:16px 18px;font-size:13px;line-height:1.55;color:${BRAND.muted};">
-                    <strong style="color:${BRAND.ink};">${escapeHtml(copy.contactLabel)}</strong><br />
-                    <a href="mailto:burode452@gmail.com" style="color:${BRAND.coralDark};text-decoration:none;">burode452@gmail.com</a><br /><br />
-                    <strong style="color:${BRAND.ink};">${escapeHtml(copy.followLabel)}</strong><br />
-                    <a href="${instagramUrl}" style="color:${BRAND.coralDark};text-decoration:none;">Instagram</a>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 32px 28px;font-size:12px;line-height:1.6;color:${BRAND.muted};text-align:center;">
-              <p style="margin:0 0 8px;">${escapeHtml(copy.footerTagline)}</p>
-              <p style="margin:0 0 8px;">
-                <a href="${privacyUrl}" style="color:${BRAND.muted};">${escapeHtml(copy.privacy)}</a>
-                &nbsp;·&nbsp;
-                <a href="${termsUrl}" style="color:${BRAND.muted};">${escapeHtml(copy.terms)}</a>
-              </p>
-              <p style="margin:0;">© ${year} Büro.de. All rights reserved.</p>
-              <p style="margin:10px 0 0;font-size:11px;color:#9A948E;">
-                You received this email because you submitted a form on Büro.de.
-              </p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return paperLayout({
+    locale: opts.language,
+    siteUrl: opts.siteUrl,
+    hero: "thanks",
+    preheader: opts.preheader,
+    title: opts.title,
+    bodyHtml: opts.bodyHtml,
+    footerNote: opts.footerNote,
+  });
 }
 
 export function buildUserConfirmationEmail(opts: {
@@ -139,15 +82,12 @@ export function buildUserConfirmationEmail(opts: {
   siteUrl: string;
 }): { subject: string; html: string; text: string } {
   const copy = COPY[opts.language];
-  const safeName = escapeHtml(opts.name.trim() || (opts.language === "uk" ? "друже" : "there"));
-  const greeting =
-    opts.language === "uk" ? `Вітаємо, ${safeName}!` : `Hi ${safeName},`;
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${greeting}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(copy.userBody)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(copy.userNext)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(opts.language === "uk" ? `Вітаємо, ${opts.name.trim() || "друже"}!` : `Hi ${opts.name.trim() || "there"},`),
+    paragraph(copy.userBody),
+    paragraph(copy.userNext, { muted: true }),
+  ].join("\n");
 
   const html = layout({
     logoUrl: opts.logoUrl,
@@ -156,6 +96,12 @@ export function buildUserConfirmationEmail(opts: {
     copy,
     siteUrl: opts.siteUrl,
     year: new Date().getFullYear(),
+    language: opts.language,
+    preheader: copy.userBody,
+    footerNote:
+      opts.language === "uk"
+        ? "Ти отримав цей лист, бо заповнив форму на Büro.de."
+        : "You received this email because you submitted a form on Büro.de.",
   });
 
   const text = [
@@ -206,6 +152,9 @@ export function buildInboxNotificationEmail(opts: {
     copy,
     siteUrl: opts.siteUrl,
     year: new Date().getFullYear(),
+    language: opts.language,
+    preheader: `${opts.name}: ${topic}`,
+    footerNote: "Службовий лист: нова заявка з форми звʼязку на Büro.de.",
   });
 
   const text = [
