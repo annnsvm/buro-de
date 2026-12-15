@@ -24,6 +24,18 @@ const EMAIL_SHA256 =
 
 const ORDER = "bd-1755600000000-1a2b3c4d";
 
+/**
+ * When the money was confirmed: an hour ago, worked out as the test runs.
+ *
+ * A fixed date stood here, and it was a time bomb. The service refuses to send
+ * anything older than seven days, because Meta rejects it - so the suite passed until
+ * that date drifted out of the window, and from that afternoon on it failed every run,
+ * on every branch at once, for a reason having nothing to do with the code anybody was
+ * changing. The one test that is about the seven day rule already counted backwards
+ * from now; this is the rest of the file doing the same.
+ */
+const PAID_AT = new Date(Date.now() - 60 * 60 * 1000);
+
 describe("MetaConversionsService", () => {
   let service: MetaConversionsService;
   let config: Record<string, string | undefined>;
@@ -31,7 +43,7 @@ describe("MetaConversionsService", () => {
 
   const purchase = (over: Partial<MetaPurchaseEvent> = {}): MetaPurchaseEvent => ({
     orderReference: ORDER,
-    paidAt: new Date("2026-12-08T10:00:00.000Z"),
+    paidAt: PAID_AT,
     value: 49.9,
     currency: "eur",
     email: EMAIL,
@@ -188,7 +200,7 @@ describe("MetaConversionsService", () => {
       await service.sendPurchase(purchase());
 
       expect(sentEvent().event_time).toBe(
-        Math.floor(new Date("2026-12-08T10:00:00.000Z").getTime() / 1000),
+        Math.floor(PAID_AT.getTime() / 1000),
       );
     });
 
