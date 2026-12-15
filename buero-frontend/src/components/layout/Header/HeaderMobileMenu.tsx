@@ -7,6 +7,7 @@ import HeaderAuthBar from './HeaderAuthBar';
 import LanguageSwitcher from './LanguageSwitcher';
 import { useAppSelector } from '@/redux/hooks';
 import { selectCurrentUser } from '@/redux/slices/user/userSelectors';
+import { selectGlobalModal } from '@/redux/slices/ui/uiSelectors';
 
 const HeaderMobileMenu: React.FC<HeaderMobileMenuProps> = ({
   setIsOpen,
@@ -21,6 +22,7 @@ const HeaderMobileMenu: React.FC<HeaderMobileMenuProps> = ({
   const [isAnimated, setIsAnimated] = useState(false);
   const hambuergerLine = `w-full h-0.5 transition-all duration-300 ease-in-out ${isLight ? 'bg-[var(--color-surface-card)]' : 'bg-[var(--color-text-primary)]'}`;
   const user = useAppSelector(selectCurrentUser);
+  const globalModalType = useAppSelector(selectGlobalModal).type;
   const toggleMenu = () => {
     if (window.innerWidth < 1024) {
       setIsOpen(!isOpen);
@@ -44,6 +46,21 @@ const HeaderMobileMenu: React.FC<HeaderMobileMenuProps> = ({
       setIsOpen(false);
     }, 200);
   }, [setIsOpen]);
+
+  /**
+   * A dialog opening means the menu has done its job.
+   *
+   * On a phone the sign-in and sign-up buttons live inside this menu, so every
+   * registration starts with it open. Closing on a route change alone is not enough:
+   * signing up sends the student to the catalogue, and anyone who was already on the
+   * catalogue stays on the same path, so that effect never runs and the menu is still
+   * spread over the page they just arrived at. It looks like registration opened the
+   * menu. It only ever failed to close it.
+   */
+  useEffect(() => {
+    if (globalModalType === null) return;
+    closeMenu();
+  }, [globalModalType, closeMenu]);
 
   useEffect(() => {
     setIsOpen(false);
