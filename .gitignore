@@ -153,3 +153,9 @@ buero-backend-api/docker-compose.yml
 
 # Author content used for checking the importer; not part of the product.
 content-samples/
+
+# Копії, які робить синхронізація iCloud, коли той самий файл відкритий на
+# двох машинах: "migration 2.sql", "students.module 2.ts". Дев'ять таких уже
+# раз доїхали до репозиторію, а одна лежала в теці міграції, звідки й на прод.
+# Пробіл перед цифрою в кінці імені не трапляється в справжніх назвах тут.
+* [0-9].*
