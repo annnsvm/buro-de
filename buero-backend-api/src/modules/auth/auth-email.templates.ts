@@ -1,24 +1,19 @@
+import {
+  button,
+  codeBox,
+  noteCard,
+  paperLayout,
+  paragraph,
+  type PaperHero,
+} from "../mail/paper-layout";
+
 type EmailLocale = "uk" | "en";
 
-const BRAND = {
-  coral: "#E76E50",
-  coralDark: "#C4553A",
-  ink: "#1A1918",
-  muted: "#6B6560",
-  soft: "#F7F3F0",
-  white: "#FFFFFF",
-  border: "#E8E2DC",
-};
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
+/**
+ * Усі службові листи вбрані в «Паперовий стіл» (див. paper-layout.ts).
+ * logoUrl лишається в параметрах, щоб не чіпати місця, звідки листи
+ * збираються, але логотип тепер намальований у шапці-картинці.
+ */
 function layout(opts: {
   logoUrl: string;
   title: string;
@@ -26,72 +21,18 @@ function layout(opts: {
   siteUrl: string;
   footerNote: string;
   locale: EmailLocale;
+  hero: PaperHero;
+  preheader: string;
 }): string {
-  const privacy = opts.locale === "uk" ? "Політика конфіденційності" : "Privacy Policy";
-  const terms = opts.locale === "uk" ? "Умови використання" : "Terms of Service";
-  const tagline =
-    opts.locale === "uk"
-      ? "Вивчай німецьку. Живи по-німецьки."
-      : "Learn German. Live German.";
-  const contactLabel = opts.locale === "uk" ? "Контакт" : "Contact";
-  const followLabel = opts.locale === "uk" ? "Ми в соцмережах" : "Follow us";
-  const year = new Date().getFullYear();
-
-  return `<!DOCTYPE html>
-<html lang="${opts.locale}">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(opts.title)}</title>
-</head>
-<body style="margin:0;padding:0;background:${BRAND.soft};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${BRAND.ink};">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${BRAND.soft};padding:32px 16px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:${BRAND.white};border-radius:16px;overflow:hidden;border:1px solid ${BRAND.border};">
-          <tr>
-            <td style="background:${BRAND.white};padding:28px 32px;text-align:center;border-bottom:3px solid ${BRAND.coral};">
-              <img src="${escapeHtml(opts.logoUrl)}" alt="Büro.de" width="140" height="56" style="display:inline-block;height:56px;width:auto;max-width:180px;border:0;" />
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:32px 32px 8px;text-align:left;">
-              <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:${BRAND.ink};font-weight:700;">${escapeHtml(opts.title)}</h1>
-              ${opts.bodyHtml}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:8px 32px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${BRAND.soft};border-radius:12px;">
-                <tr>
-                  <td style="padding:16px 18px;font-size:13px;line-height:1.55;color:${BRAND.muted};">
-                    <strong style="color:${BRAND.ink};">${escapeHtml(contactLabel)}</strong><br />
-                    <a href="mailto:burode452@gmail.com" style="color:${BRAND.coralDark};text-decoration:none;">burode452@gmail.com</a><br /><br />
-                    <strong style="color:${BRAND.ink};">${escapeHtml(followLabel)}</strong><br />
-                    <a href="https://www.instagram.com/buro.de.german/" style="color:${BRAND.coralDark};text-decoration:none;">Instagram</a>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 32px 28px;font-size:12px;line-height:1.6;color:${BRAND.muted};text-align:center;">
-              <p style="margin:0 0 8px;">${escapeHtml(tagline)}</p>
-              <p style="margin:0 0 8px;">
-                <a href="${opts.siteUrl}/privacy" style="color:${BRAND.muted};">${escapeHtml(privacy)}</a>
-                &nbsp;·&nbsp;
-                <a href="${opts.siteUrl}/terms" style="color:${BRAND.muted};">${escapeHtml(terms)}</a>
-              </p>
-              <p style="margin:0;">© ${year} Büro.de. All rights reserved.</p>
-              <p style="margin:10px 0 0;font-size:11px;color:#9A948E;">${escapeHtml(opts.footerNote)}</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  return paperLayout({
+    locale: opts.locale,
+    siteUrl: opts.siteUrl,
+    hero: opts.hero,
+    preheader: opts.preheader,
+    title: opts.title,
+    bodyHtml: opts.bodyHtml,
+    footerNote: opts.footerNote,
+  });
 }
 
 function greetingName(name: string | null | undefined, locale: EmailLocale): string {
@@ -126,11 +67,11 @@ export function buildVerificationEmail(opts: {
       ? "Ти отримав цей лист, бо хтось почав реєстрацію на Büro.de з цією адресою."
       : "You received this email because someone started a Büro.de registration with this address.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
-    <p style="margin:16px 0;padding:16px 18px;background:${BRAND.soft};border-radius:12px;text-align:center;font-size:32px;letter-spacing:0.28em;font-weight:700;color:${BRAND.ink};">${escapeHtml(opts.code)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(valid)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(intro),
+    codeBox(opts.code),
+    paragraph(valid, { muted: true }),
+  ].join("\n");
 
   return {
     subject,
@@ -141,6 +82,8 @@ export function buildVerificationEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "code",
+      preheader: intro,
     }),
     text: [title, "", intro, opts.code, "", valid].join("\n"),
   };
@@ -183,12 +126,12 @@ export function buildPasswordResetEmail(opts: {
       ? "Ти отримав цей лист, бо хтось попросив відновити пароль до акаунта Büro.de з цією адресою."
       : "You received this email because someone asked to reset the Büro.de password for this address.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
-    <p style="margin:16px 0;padding:16px 18px;background:${BRAND.soft};border-radius:12px;text-align:center;font-size:32px;letter-spacing:0.28em;font-weight:700;color:${BRAND.ink};">${escapeHtml(opts.code)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(valid)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(notYou)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(intro),
+    codeBox(opts.code),
+    paragraph(valid, { muted: true }),
+    paragraph(notYou, { muted: true }),
+  ].join("\n");
 
   return {
     subject,
@@ -199,6 +142,8 @@ export function buildPasswordResetEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "reset",
+      preheader: intro,
     }),
     text: [title, "", intro, opts.code, "", valid, "", notYou].join("\n"),
   };
@@ -250,12 +195,12 @@ export function buildPurchaseEmail(opts: {
       ? "Ти отримав цей лист, бо оплатив курс на Büro.de."
       : "You received this email because you bought a course on Büro.de.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
-    <p style="margin:16px 0;padding:14px 18px;background:${BRAND.soft};border-radius:12px;font-size:15px;color:${BRAND.ink};">${escapeHtml(paid)}</p>
-    <p style="margin:22px 0;"><a href="${escapeHtml(opts.courseUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${BRAND.coral};color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(keeps)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(intro),
+    noteCard(paid),
+    button(cta, opts.courseUrl),
+    paragraph(keeps, { muted: true }),
+  ].join("\n");
 
   return {
     subject,
@@ -266,6 +211,8 @@ export function buildPurchaseEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "course",
+      preheader: intro,
     }),
     text: [title, "", intro, paid, "", cta + ": " + opts.courseUrl, "", keeps].join("\n"),
   };
@@ -312,12 +259,12 @@ export function buildCourseGrantedEmail(opts: {
       ? "Ти отримав цей лист, бо тобі відкрили курс на Büro.de."
       : "You received this email because a course was opened for you on Büro.de.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
-    <p style="margin:16px 0;padding:14px 18px;background:${BRAND.soft};border-radius:12px;font-size:15px;color:${BRAND.ink};">${escapeHtml(free)}</p>
-    <p style="margin:22px 0;"><a href="${escapeHtml(opts.courseUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${BRAND.coral};color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(keeps)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(intro),
+    noteCard(free),
+    button(cta, opts.courseUrl),
+    paragraph(keeps, { muted: true }),
+  ].join("\n");
 
   return {
     subject,
@@ -328,6 +275,8 @@ export function buildCourseGrantedEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "course",
+      preheader: intro,
     }),
     text: [title, "", intro, free, "", cta + ": " + opts.courseUrl, "", keeps].join("\n"),
   };
@@ -377,12 +326,12 @@ export function buildRefundEmail(opts: {
       ? "Ти отримав цей лист, бо повернув кошти за курс на Büro.de."
       : "You received this email because a course payment on Büro.de was returned.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(intro)}</p>
-    <p style="margin:16px 0;padding:14px 18px;background:${BRAND.soft};border-radius:12px;font-size:15px;color:${BRAND.ink};">${escapeHtml(paid)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(keeps)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(bank)}</p>
-  `;
+  const bodyHtml = [
+    paragraph(intro),
+    noteCard(paid),
+    paragraph(keeps, { muted: true }),
+    paragraph(bank, { muted: true }),
+  ].join("\n");
 
   return {
     subject,
@@ -393,6 +342,8 @@ export function buildRefundEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "refund",
+      preheader: intro,
     }),
     text: [title, "", intro, paid, "", keeps, bank].join("\n"),
   };
@@ -427,12 +378,12 @@ export function buildWelcomeEmail(opts: {
       ? "Ти отримав цей лист, бо щойно створив обліковий запис на Büro.de."
       : "You received this email because you just created a Büro.de account.";
 
-  const bodyHtml = `
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(hello)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.ink};">${escapeHtml(body)}</p>
-    <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${BRAND.muted};">${escapeHtml(next)}</p>
-    <p style="margin:22px 0;"><a href="${escapeHtml(coursesUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:${BRAND.coral};color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>
-  `;
+  const bodyHtml = [
+    paragraph(hello),
+    paragraph(body),
+    paragraph(next, { muted: true }),
+    button(cta, coursesUrl),
+  ].join("\n");
 
   return {
     subject,
@@ -443,6 +394,8 @@ export function buildWelcomeEmail(opts: {
       siteUrl: opts.siteUrl,
       footerNote,
       locale,
+      hero: "welcome",
+      preheader: body,
     }),
     text: [title, "", hello, body, next, "", cta + ": " + coursesUrl].join("\n"),
   };
