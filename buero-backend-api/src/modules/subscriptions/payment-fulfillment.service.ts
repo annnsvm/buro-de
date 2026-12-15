@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { UserCourseAccessType } from "src/generated/prisma/enums";
 import { PrismaService } from "src/prisma/prisma.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { MailerService } from "../mail/mailer.service";
 import {
   buildPurchaseEmail,
@@ -50,6 +51,7 @@ export class PaymentFulfillmentService {
     private readonly wayForPay: WayForPayService,
     private readonly mailer: MailerService,
     private readonly metaAds: MetaConversionsService,
+    private readonly brevo: BrevoService,
   ) {}
 
   /**
@@ -191,6 +193,7 @@ export class PaymentFulfillmentService {
     if (needsStatusUpdate) {
       await this.announcePurchase(payment.id, payment.userId, courseId);
       await this.reportPurchaseToAds(payment.id);
+      await this.reportPurchaseToBrevo(payment.id);
     }
 
     return { granted: true };
@@ -415,6 +418,107 @@ export class PaymentFulfillmentService {
       await this.prisma.payment.updateMany({
         where: { id: paymentId },
         data: { capiReportedAt: null },
+      });
+    } catch {
+      /** Nothing further to do: the course is open and the log already says what failed. */
+    }
+  }
+
+  /**
+   * Tells Brevo the sale happened, so the welcome chain stops selling.
+   *
+   * The chain ends in a letter with prices, sent a week after registration. Somebody who
+   * bought on day two would get it anyway, and being sold a course you already paid for
+   * reads as a company that does not know who you are. The purchase is the one fact that
+   * has to reach Brevo in time.
+   *
+   * It is not gated on the cookie banner, unlike the Meta report above, and the
+   * difference is not an oversight. That banner asks about advertising; this is the
+   * contact record Brevo already holds for everyone who registers, kept accurate.
+   * Stopping a sales letter is not advertising to somebody - it is the opposite.
+   *
+   * The attributes go in a second call on purpose. An attribute Brevo does not know
+   * about is refused, and the event must not be lost over a field that was never
+   * created: the event is what the automation branches on.
+   */
+  private async reportPurchaseToBrevo(paymentId: string): Promise<void> {
+    if (!this.brevo.isConfigured()) return;
+
+    try {
+      const claimed = await this.prisma.payment.updateMany({
+        where: { id: paymentId, brevoReportedAt: null },
+        data: { brevoReportedAt: new Date() },
+      });
+      if (claimed.count === 0) return;
+
+      const payment = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+        select: {
+          orderReference: true,
+          amount: true,
+          currency: true,
+          courseId: true,
+          user: { select: { email: true } },
+          course: { select: { title: true } },
+        },
+      });
+
+      if (!payment?.user?.email) {
+        this.logger.warn(
+          `Payment ${paymentId} cannot be reported to Brevo: no email on the account`,
+        );
+        await this.releaseBrevoClaim(paymentId);
+        return;
+      }
+
+      const sent = await this.brevo.trackEvent({
+        email: payment.user.email,
+        name: "purchase_completed",
+        properties: {
+          order_reference: payment.orderReference,
+          course_id: payment.courseId,
+          course_title: payment.course?.title ?? null,
+          value: Number(payment.amount),
+          currency: payment.currency.toUpperCase(),
+        },
+      });
+
+      if (!sent) {
+        await this.releaseBrevoClaim(paymentId);
+        return;
+      }
+
+      /**
+       * Best effort, and deliberately not undoing the claim when it fails.
+       *
+       * A filter on a contact attribute is easier to build in Brevo than one on an
+       * event, so this is worth having - but the event has already landed, and
+       * re-sending it later to fix an attribute would count the sale twice.
+       */
+      await this.brevo.upsertContact({
+        email: payment.user.email,
+        attributes: {
+          HAS_PURCHASED: true,
+          /** Brevo wants a date, not an ISO timestamp. */
+          LAST_PURCHASE_DATE: new Date().toISOString().slice(0, 10),
+        },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Course is open but the sale was not reported to Brevo for payment ${paymentId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      await this.releaseBrevoClaim(paymentId);
+    }
+  }
+
+  /** Puts the claim back, so a failed report is not remembered as a sent one. */
+  private async releaseBrevoClaim(paymentId: string): Promise<void> {
+    try {
+      await this.prisma.payment.updateMany({
+        where: { id: paymentId },
+        data: { brevoReportedAt: null },
       });
     } catch {
       /** Nothing further to do: the course is open and the log already says what failed. */

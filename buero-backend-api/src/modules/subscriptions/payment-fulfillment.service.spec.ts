@@ -1,5 +1,6 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PrismaService } from "src/prisma/prisma.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { MailerService } from "../mail/mailer.service";
 import { MetaConversionsService } from "../meta-ads/meta-conversions.service";
 import { WayForPayService } from "../wayforpay/wayforpay.service";
@@ -35,6 +36,11 @@ describe("PaymentFulfillmentService", () => {
   };
   let mailer: { send: jest.Mock; resolveLogo: jest.Mock; getSiteUrl: jest.Mock };
   let metaAds: { isConfigured: jest.Mock; sendPurchase: jest.Mock };
+  let brevo: {
+    isConfigured: jest.Mock;
+    trackEvent: jest.Mock;
+    upsertContact: jest.Mock;
+  };
 
   const userId = "11111111-1111-1111-1111-111111111111";
   const courseId = "22222222-2222-2222-2222-222222222222";
@@ -105,6 +111,12 @@ describe("PaymentFulfillmentService", () => {
       sendPurchase: jest.fn().mockResolvedValue(true),
     };
 
+    brevo = {
+      isConfigured: jest.fn(() => false),
+      trackEvent: jest.fn().mockResolvedValue(true),
+      upsertContact: jest.fn().mockResolvedValue(true),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentFulfillmentService,
@@ -118,6 +130,7 @@ describe("PaymentFulfillmentService", () => {
           useValue: mailer as unknown as MailerService,
         },
         { provide: MetaConversionsService, useValue: metaAds },
+        { provide: BrevoService, useValue: brevo },
       ],
     }).compile();
 
