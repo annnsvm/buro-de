@@ -2,6 +2,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { StudentsService } from "./students.service";
 
 /**
@@ -51,6 +52,13 @@ describe("opening a course for a student", () => {
         StudentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailerService, useValue: mailer },
+        {
+          provide: BrevoService,
+          useValue: {
+            isConfigured: jest.fn().mockReturnValue(false),
+            deleteContact: jest.fn().mockResolvedValue(true),
+          },
+        },
       ],
     }).compile();
     service = module.get(StudentsService);
@@ -190,6 +198,13 @@ describe("taking a course back", () => {
         {
           provide: MailerService,
           useValue: { send: jest.fn(), getSiteUrl: jest.fn(), resolveLogo: jest.fn() },
+        },
+        {
+          provide: BrevoService,
+          useValue: {
+            isConfigured: jest.fn().mockReturnValue(false),
+            deleteContact: jest.fn().mockResolvedValue(true),
+          },
         },
       ],
     }).compile();

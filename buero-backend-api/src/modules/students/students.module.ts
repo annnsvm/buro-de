@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { AuthModule } from "../auth/auth.module";
+import { BrevoModule } from "../brevo/brevo.module";
 import { MailModule } from "../mail/mail.module";
 import { UserModule } from "../user/user.module";
 import { StudentsController } from "./students.controller";
@@ -13,7 +14,7 @@ import { StudentsService } from "./students.service";
    * declares the controller. Leaving them out compiles and unit-tests clean, and fails
    * only when the application boots.
    */
-  imports: [PrismaModule, AuthModule, UserModule, MailModule],
+  imports: [PrismaModule, AuthModule, UserModule, MailModule, BrevoModule],
   controllers: [StudentsController],
   providers: [StudentsService],
 })

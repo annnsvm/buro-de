@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { PrismaService } from "../../prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
+import { BrevoService } from "../brevo/brevo.service";
 import { StudentsService } from "./students.service";
 
 /**
@@ -84,6 +85,13 @@ describe("students on the teacher's list", () => {
         StudentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: MailerService, useValue: mailer },
+        {
+          provide: BrevoService,
+          useValue: {
+            isConfigured: jest.fn().mockReturnValue(false),
+            deleteContact: jest.fn().mockResolvedValue(true),
+          },
+        },
       ],
     }).compile();
 
