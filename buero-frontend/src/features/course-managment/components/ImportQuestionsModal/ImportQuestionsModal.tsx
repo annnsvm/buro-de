@@ -239,6 +239,25 @@ const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
   );
 };
 
+/**
+ * What each kind of practice element is called in the author's own file.
+ *
+ * Spelled out rather than shown as `voice: 2`: the preview is read by the person who wrote the
+ * file, and the enum names are the database's words, not hers.
+ */
+const ELEMENT_NAMES: Record<string, string> = {
+  text: 'текст для читання',
+  audio: 'аудіо',
+  rec: 'запис без перевірки',
+  write: 'лист',
+  voice: 'усне завдання з перевіркою',
+};
+
+const describeElements = (counts: Record<string, number>): string =>
+  Object.entries(counts)
+    .map(([kind, count]) => `${count} x ${ELEMENT_NAMES[kind] ?? kind}`)
+    .join(', ');
+
 const Preview: React.FC<{ preview: ImportPreview }> = ({ preview }) => (
   <div className="mt-6 space-y-4 rounded-xl bg-[var(--color-surface-section)] p-4">
     <p className="text-sm font-semibold text-[var(--color-text-primary)]">
@@ -254,6 +273,32 @@ const Preview: React.FC<{ preview: ImportPreview }> = ({ preview }) => (
             - {target.questionCount} питань, {target.points} балів
             {target.existingMaterialId ? ' - оновиться' : ' - новий'}
           </span>
+          {/** Said on its own line: these are not questions and carry no points. */}
+          {Object.keys(target.elementCounts).length > 0 ? (
+            <span className="mt-0.5 block text-xs text-[var(--color-text-secondary)]">
+              Матеріали уроку: {describeElements(target.elementCounts)}
+            </span>
+          ) : null}
+          {/**
+           * Each spoken task, with who answers and how many criteria - and the warning, when the
+           * author has asked for something the checker is not allowed to judge. The row imports
+           * either way; this is the one chance to notice it before it does.
+           */}
+          {target.voiceTasks.length > 0 ? (
+            <ul className="mt-1 ml-4 list-disc text-xs text-[var(--color-text-secondary)]">
+              {target.voiceTasks.map((task) => (
+                <li key={task.id}>
+                  {task.id}: {task.criteriaCount} критеріїв,{' '}
+                  {task.persona ? `відповідає ${task.persona}` : 'відповідає нейтральний колега'}
+                  {task.warnings.map((warning) => (
+                    <span key={warning} className="mt-0.5 block text-[var(--color-error)]">
+                      {warning}
+                    </span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {target.alternatives.length > 0 ? (
             <ul className="mt-1 ml-4 list-disc text-xs text-[var(--color-text-secondary)]">
               {target.alternatives.map((alternative) => (

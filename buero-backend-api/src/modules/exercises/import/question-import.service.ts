@@ -24,6 +24,32 @@ export type ImportTarget = {
   points: number;
   /** Questions whose explanation mentions another acceptable wording. */
   alternatives: Array<{ id: string; prompt: string; wordings: string[] }>;
+  /**
+   * The practice elements this lesson brings, counted by kind.
+   *
+   * Without it a file of nothing but texts, recordings and spoken tasks previewed as "0
+   * questions" and said nothing else - which reads as a file that failed to parse rather than
+   * as a lesson made of other things.
+   */
+  elementCounts: Record<string, number>;
+  /**
+   * Every spoken task that will be checked, with what the author gave it.
+   *
+   * Listed rather than counted because this is the one kind whose answer costs money twice over,
+   * and because everything that makes one wrong is invisible in a count: who answers, and
+   * whether a criterion is one the checker is allowed to judge at all.
+   *
+   * The sample answer is not reported, though the budget's fallback depends on it: a row without
+   * one is refused outright, so a field saying "yes, there is one" could never say anything else.
+   */
+  voiceTasks: Array<{
+    id: string;
+    title: string;
+    persona: string | null;
+    criteriaCount: number;
+    /** Said rather than refused: the row imports, and the author decides what to do about it. */
+    warnings: string[];
+  }>;
 };
 
 export type ImportPreview = {
@@ -37,6 +63,27 @@ export type ImportPreview = {
 };
 
 const TEST_MATERIAL_TITLE = 'Тест модуля';
+
+/**
+ * The words a spoken criterion must not be about.
+ *
+ * The checker reads a transcript; it never hears the recording. A criterion about pronunciation,
+ * stress, accent or intonation is therefore one the student cannot earn and the checker is
+ * expressly forbidden to judge - it would be marked against silently, every time.
+ *
+ * A warning and not a refusal, because the author may mean something the words only resemble,
+ * and because a file that will not import teaches nobody which line to fix.
+ */
+const UNJUDGEABLE = /вимов|наголос|акцент|інтонац/i;
+
+const voiceWarnings = (criteria: string[]): string[] =>
+  criteria
+    .filter((criterion) => UNJUDGEABLE.test(criterion))
+    .map(
+      (criterion) =>
+        `критерій «${criterion}» про вимову або інтонацію, а перевірник читає розшифровку ` +
+        'і не чує запису - цей бал неможливо заробити',
+    );
 
 /**
  * Loads a module's questions from the CSV the author writes them in.
@@ -93,6 +140,22 @@ export class QuestionImportService {
             id: question.id,
             prompt: question.prompt,
             wordings: question.suggestedAlternatives,
+          })),
+        elementCounts: (target.elements ?? []).reduce<Record<string, number>>(
+          (counts, element) => {
+            counts[element.kind] = (counts[element.kind] ?? 0) + 1;
+            return counts;
+          },
+          {},
+        ),
+        voiceTasks: (target.elements ?? [])
+          .filter((element) => element.kind === PracticeElementKind.voice)
+          .map((element) => ({
+            id: element.id,
+            title: element.title,
+            persona: element.voicePersona,
+            criteriaCount: element.criteria.length,
+            warnings: voiceWarnings(element.criteria),
           })),
       })),
     };
