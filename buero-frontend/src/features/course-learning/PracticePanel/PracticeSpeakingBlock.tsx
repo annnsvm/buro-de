@@ -7,6 +7,7 @@ import {
 } from '@/api/speakingApi';
 import { getErrorMessage } from '@/helpers/getErrorMessage';
 import BlockHeader from './ui/BlockHeader';
+import PracticeVoiceTasks from './PracticeVoiceTasks';
 import Folder from './ui/Folder';
 import QuestionCard from './ui/QuestionCard';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from './ui/buttons';
@@ -36,6 +37,14 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
   const [tasks, setTasks] = useState<SpeakingTask[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * How many tasks in this block are checked, reported by the list below.
+   *
+   * The header and the intro both say nothing here is graded. That was true of every spoken task
+   * until now, and it stops being true the moment one of them is checked - so both wait for this
+   * number rather than claiming it.
+   */
+  const [checked, setChecked] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,12 +106,19 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
       <BlockHeader
         block="sprechen"
         title={t('practice.blocks.sprechen.title')}
-        badges={[t('practice.optional'), t('practice.speaking.noScore')]}
+        badges={
+          checked > 0
+            ? [t('practice.optional')]
+            : [t('practice.optional'), t('practice.speaking.noScore')]
+        }
         onBack={onBack}
-        intro={t('practice.speaking.intro')}
+        intro={
+          checked > 0 ? t('practice.speaking.introMixed') : t('practice.speaking.intro')
+        }
       />
 
-      {tasks.length === 0 ? (
+      {/** Said only when the block really is empty - a checked task below is still a task. */}
+      {tasks.length === 0 && checked === 0 ? (
         <p className="mt-8 text-sm text-[var(--color-lesson-muted)]">
           {t('practice.speaking.empty')}
         </p>
@@ -115,6 +131,17 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
           </li>
         ))}
       </ol>
+
+      {/**
+       * The checked tasks, inside this block rather than beside it. Two blocks would draw two
+       * headers and two ways back, and would separate the two promises about recordings that a
+       * student has to read together.
+       */}
+      <PracticeVoiceTasks
+        courseMaterialId={courseMaterialId}
+        startAt={tasks.length + 1}
+        onCount={setChecked}
+      />
     </section>
   );
 };

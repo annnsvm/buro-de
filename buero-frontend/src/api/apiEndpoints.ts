@@ -110,6 +110,9 @@ export const API_ENDPOINTS = {
     speaking: (materialId: string) => `/practice/materials/${materialId}/speaking`,
     speakingRecording: (elementId: string) =>
       `/practice/speaking/${elementId}/recording`,
+    /** The spoken tasks that get checked, alongside the ones the student only records. */
+    voice: (materialId: string) => `/practice/voice/materials/${materialId}`,
+    voiceSubmit: (elementId: string) => `/practice/voice/${elementId}/submit`,
   },
   writing: {
     task: (materialId: string) => `/writing/materials/${materialId}`,
