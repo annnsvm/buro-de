@@ -270,7 +270,14 @@ const Preview: React.FC<{ preview: ImportPreview }> = ({ preview }) => (
           <span className="font-medium text-[var(--color-text-primary)]">{target.title}</span>
           <span className="text-[var(--color-text-secondary)]">
             {' '}
-            - {target.questionCount} питань, {target.points} балів
+            {/**
+             * A lesson of nothing but texts and spoken tasks has no questions and no points, and
+             * "0 питань, 0 балів" reads as a row that failed rather than as a lesson made of
+             * something else. The line below says what it is instead.
+             */}
+            {target.questionCount > 0
+              ? `- ${target.questionCount} питань, ${target.points} балів`
+              : '- без питань'}
             {target.existingMaterialId ? ' - оновиться' : ' - новий'}
           </span>
           {/** Said on its own line: these are not questions and carry no points. */}

@@ -238,10 +238,25 @@ export class QuestionImportService {
           created += 1;
         }
 
-        const keptIds = target.questions.map((question) => question.id);
-        await tx.question.deleteMany({
-          where: { materialId, id: { notIn: keptIds } },
-        });
+        /**
+         * The file is the source of truth for a lesson's questions - but only for a lesson whose
+         * rows include questions at all.
+         *
+         * Without that condition, the change that lets a lesson of nothing but texts and spoken
+         * tasks be imported would also let such a file empty an existing practice: matched by
+         * title, with no question rows to keep, `notIn: []` deletes every question the practice
+         * has. A file holding only the Sprechen rows of a lesson - which is a perfectly ordinary
+         * way to keep files - would quietly wipe that lesson's grammar questions.
+         *
+         * Nothing is lost by the guard: until now such a lesson was dropped from the plan
+         * entirely, so no file could empty a lesson this way in the first place.
+         */
+        if (target.questions.length > 0) {
+          const keptIds = target.questions.map((question) => question.id);
+          await tx.question.deleteMany({
+            where: { materialId, id: { notIn: keptIds } },
+          });
+        }
 
         /**
          * The texts and audio first, because a question carries the id of the one it is about.
@@ -381,7 +396,23 @@ export class QuestionImportService {
     );
 
     const plan = groups
-      .filter((entry) => entry.questions.length > 0)
+      .filter((entry) =>
+        /**
+         * A lesson is kept when there is anything in it for a student to do.
+         *
+         * It used to need a question, and so a lesson of nothing but a text to read, a recording
+         * and a spoken task was dropped in silence: it appeared in no preview and nothing was
+         * written, and the author had to notice its absence herself. That was true of `REC` and
+         * `WRITE` lessons long before spoken tasks existed.
+         *
+         * A test is the exception and still has to have questions. A test is its questions, and
+         * an empty one sitting in a student's list reads as a course that is broken rather than
+         * as one still being written.
+         */
+        mode === QuizMode.test
+          ? entry.questions.length > 0
+          : entry.questions.length > 0 || entry.elements.length > 0,
+      )
       .map((entry) => ({
         title: entry.group,
         existingMaterialId: idByTitle.get(entry.group) ?? null,
