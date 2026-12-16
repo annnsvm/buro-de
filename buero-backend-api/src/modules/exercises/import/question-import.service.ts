@@ -201,6 +201,8 @@ export class QuestionImportService {
             maxSentences: element.maxSentences,
             /** The author's rules for marking this one task. For the checker, never the student. */
             checkerNote: element.checkerNote,
+            /** Who answers a spoken task back. Null for every other kind. */
+            voicePersona: element.voicePersona,
             /**
              * The file the row asked for, by name. Re-importing must not wipe a recording that
              * has already been uploaded, so `audioUrl` is deliberately not in this update.

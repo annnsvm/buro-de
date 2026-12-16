@@ -3,6 +3,7 @@ import {
   COOLDOWN_SECONDS,
   DEFAULT_CHECKS_PER_TASK,
   decideAttempt,
+  WRITING_LIMITS,
   type AttemptCounts,
 } from './attempt-policy';
 
@@ -214,5 +215,50 @@ describe('the monthly breaker', () => {
   /** The breaker outranks everything: it is about the card, not about one student. */
   it('outranks a student who still had checks left', () => {
     expect(withBudget(1, 5)).toMatchObject({ allowed: false, reason: 'budget' });
+  });
+});
+
+/**
+ * The rules are now shared with the spoken task, which passes its own figures.
+ *
+ * What is pinned here is that sharing them changed nothing for the letters. The parameter has a
+ * default, so every existing caller still asks the same question; these cases prove the default
+ * is the writing figures and not an accident that happens to look like them.
+ */
+describe('limits passed in rather than read from the module', () => {
+  it('falls back to the writing figures when none are given', () => {
+    const sentJustNow = counts({ taskAttempts: [minutesAgo(0)] });
+    expect(decideAttempt(sentJustNow, NOW)).toEqual(
+      decideAttempt(sentJustNow, NOW, WRITING_LIMITS),
+    );
+  });
+
+  it("holds a second task to its own pause, not writing's", () => {
+    const sentFortySecondsAgo = counts({ taskAttempts: [new Date(NOW.getTime() - 40 * 1000)] });
+    /** Past writing's thirty seconds, inside a longer pause of someone else's. */
+    expect(decideAttempt(sentFortySecondsAgo, NOW).allowed).toBe(true);
+    expect(
+      decideAttempt(sentFortySecondsAgo, NOW, { ...WRITING_LIMITS, cooldownSeconds: 60 }),
+    ).toMatchObject({ allowed: false, reason: 'cooldown' });
+  });
+
+  it('spends a budget of its own without touching the one for letters', () => {
+    expect(
+      decideAttempt(counts({ monthAcrossEveryone: 50 }), NOW, {
+        ...WRITING_LIMITS,
+        monthlyBudget: 50,
+      }),
+    ).toMatchObject({ allowed: false, reason: 'budget' });
+    /** The same counts, with writing's own breaker, which is off. */
+    expect(decideAttempt(counts({ monthAcrossEveryone: 50 }), NOW).allowed).toBe(true);
+  });
+
+  it('applies a daily cap of its own', () => {
+    expect(
+      decideAttempt(counts({ todayAcrossTasks: 10 }), NOW, {
+        ...WRITING_LIMITS,
+        dailyLimit: 10,
+      }),
+    ).toMatchObject({ allowed: false, reason: 'daily' });
   });
 });
