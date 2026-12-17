@@ -439,7 +439,8 @@
     },
     "comingSoonTitle": "We are preparing this course",
     "comingSoonHint": "Leave your email and we will write on the day it opens.",
-    "notifyWhenOut": "Notify me when it's out"
+    "notifyWhenOut": "Notify me when it's out",
+    "priceOnce": "one payment, yours for good"
   },
   "coursePage": {
     "addUnknownWord": "Add Unknown Word",

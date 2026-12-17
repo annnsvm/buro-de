@@ -447,7 +447,8 @@
     },
     "comingSoonTitle": "Готуємо цей курс",
     "comingSoonHint": "Залиш пошту, і ми напишемо в день відкриття.",
-    "notifyWhenOut": "Повідомити, коли вийде"
+    "notifyWhenOut": "Повідомити, коли вийде",
+    "priceOnce": "один платіж, назавжди"
   },
   "coursePage": {
     "addUnknownWord": "Додати невідоме слово",
