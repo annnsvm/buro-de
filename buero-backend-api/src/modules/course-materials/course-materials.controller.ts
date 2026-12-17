@@ -78,10 +78,17 @@ export class CourseMaterialsController {
       courseId,
       moduleId,
     );
+    const locked = await this.courseMaterialService.lockedMaterialIds(
+      user.id,
+      user.role,
+      courseId,
+      moduleId,
+    );
     return this.courseMaterialService.findAllByModuleId(
       courseId,
       moduleId,
       user.role,
+      locked,
     );
   }
 
@@ -111,6 +118,7 @@ export class CourseMaterialsController {
       user.role,
       courseId,
       moduleId,
+      id,
     );
     /**
      * No bookmark is written here. This endpoint is the editor's: a student never calls it,

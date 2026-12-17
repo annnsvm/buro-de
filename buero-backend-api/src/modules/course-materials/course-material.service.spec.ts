@@ -296,6 +296,86 @@ describe("CourseMaterialService", () => {
     });
   });
 
+  /**
+   * The intro whole plus the first lessons of module 1. The module itself has to open - the
+   * student lists its lessons - but a lesson past the free ones must not, or anyone could read
+   * the whole module by asking for each material by id.
+   */
+  describe("a trial that opens the first lessons of a module", () => {
+    beforeEach(() => {
+      prisma.course.findUnique.mockResolvedValue({
+        id: courseId,
+        trialModuleCount: 1,
+        trialLessonCount: 2,
+      });
+      prisma.userCourseAccess.findUnique.mockResolvedValue({ accessType: "trial" });
+      prisma.courseModule.findMany.mockResolvedValue([{ id: "mod-0" }, { id: "mod-1" }]);
+      prisma.courseMaterial.findMany.mockImplementation(({ select }: { select?: object }) =>
+        Promise.resolve(
+          select && "parentMaterialId" in select
+            ? [
+                { id: "l1", parentMaterialId: null },
+                { id: "p1", parentMaterialId: "l1" },
+                { id: "l2", parentMaterialId: null },
+                { id: "l3", parentMaterialId: null },
+                { id: "p3", parentMaterialId: "l3" },
+              ]
+            : [{ id: "l1" }, { id: "p1" }, { id: "l2" }, { id: "l3" }, { id: "p3" }],
+        ),
+      );
+    });
+
+    it("lets the student into the module to see its lesson list", async () => {
+      await expect(
+        service.assertCanAccessModule("stu", Role.student, courseId, "mod-1"),
+      ).resolves.toBeUndefined();
+    });
+
+    it("opens a free lesson and the practice under it", async () => {
+      await expect(
+        service.assertCanAccessModule("stu", Role.student, courseId, "mod-1", "l2"),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.assertCanAccessModule("stu", Role.student, courseId, "mod-1", "p1"),
+      ).resolves.toBeUndefined();
+    });
+
+    it("refuses a lesson past the free ones, and its practice", async () => {
+      await expect(
+        service.assertCanAccessModule("stu", Role.student, courseId, "mod-1", "l3"),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        service.assertCanAccessModule("stu", Role.student, courseId, "mod-1", "p3"),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+
+    it("names the locked lessons so the list can show them without content", async () => {
+      const locked = await service.lockedMaterialIds("stu", Role.student, courseId, "mod-1");
+      expect([...locked].sort()).toEqual(["l3", "p3"]);
+      await expect(
+        service.lockedMaterialIds("stu", Role.student, courseId, "mod-0"),
+      ).resolves.toEqual(new Set());
+    });
+
+    it("lists a locked lesson without its content", async () => {
+      prisma.courseModule.findFirst.mockResolvedValue({ id: "mod-1" });
+      prisma.courseMaterial.findMany.mockResolvedValue([
+        { id: "l2", content: { youtube_video_id: "free" }, attachments: [] },
+        { id: "l3", content: { youtube_video_id: "paid" }, attachments: [{ id: "a" }] },
+      ]);
+
+      const out = await service.findAllByModuleId(
+        courseId,
+        "mod-1",
+        Role.student,
+        new Set(["l3"]),
+      );
+
+      expect(out[0]).toMatchObject({ id: "l2", content: { youtube_video_id: "free" } });
+      expect(out[1]).toMatchObject({ id: "l3", content: null, attachments: [], locked: true });
+    });
+  });
+
   describe("assertCanAccessCourse", () => {
     it("allows teacher without DB access row", async () => {
       prisma.course.findUnique.mockResolvedValue({ id: courseId });

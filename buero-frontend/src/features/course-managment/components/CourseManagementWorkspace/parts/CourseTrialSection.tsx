@@ -13,16 +13,20 @@ import type { CourseTrialSectionProps } from '@/types/features/courseManagment/C
  */
 const CourseTrialSection: React.FC<CourseTrialSectionProps> = ({
   trialModuleCount,
+  trialLessonCount,
   moduleCount,
   error,
   disabled,
   onChangeTrialModuleCount,
+  onChangeTrialLessonCount,
 }) => {
   const asNumber = Number(trialModuleCount.trim());
   const valid = Number.isInteger(asNumber) && asNumber >= 0;
   /** Only worth saying when it is true, and only when the figure makes sense. */
   const givesEverything = valid && moduleCount > 0 && asNumber >= moduleCount;
-  const givesNothing = valid && asNumber === 0;
+  const lessons = Number(trialLessonCount.trim() || '0');
+  const opensLessons = Number.isInteger(lessons) && lessons > 0;
+  const givesNothing = valid && asNumber === 0 && !opensLessons;
 
   return (
     <section
@@ -56,10 +60,32 @@ const CourseTrialSection: React.FC<CourseTrialSectionProps> = ({
         </label>
       </div>
 
+      <label className="mt-4 flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-primary)]">
+        <span>і ще</span>
+        <Input
+          id="trialLessonCount"
+          type="number"
+          min={0}
+          max={99}
+          step={1}
+          value={trialLessonCount}
+          onChange={(event) => onChangeTrialLessonCount(event.target.value)}
+          disabled={disabled}
+          aria-label="Скільки перших уроків наступного модуля теж безкоштовні"
+          className="w-20"
+        />
+        <span>перших уроків наступного модуля</span>
+      </label>
+
       <p className="mt-3 text-xs text-[var(--color-text-secondary)]">
         Це перші модулі в тому порядку, в якому вони стоять у курсі - тож коли ви міняєте
         порядок модулів, межа безкоштовного їде разом із ними. Поставте 0, щоб курс
         продавався з першого модуля.
+      </p>
+      <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
+        Уроки рахуються так само, за порядком: урок - це відео разом із практикою під ним. Решта
+        уроків цього модуля видно в списку, але вони відкриваються тільки після покупки. 0 - межа
+        проходить по цілих модулях.
       </p>
 
       {givesEverything ? (

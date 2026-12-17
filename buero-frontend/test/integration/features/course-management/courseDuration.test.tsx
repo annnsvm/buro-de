@@ -43,6 +43,7 @@ const form = (overrides: Partial<CreateCourseFormValues> = {}): CreateCourseForm
     level: 'A1',
     levelTo: '',
     trialModuleCount: '2',
+    trialLessonCount: '0',
     isIntegration: false,
     ...overrides,
   }) as CreateCourseFormValues;

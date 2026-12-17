@@ -40,12 +40,14 @@ export class MaterialAttachmentService {
     role: Role,
     courseId: string,
     moduleId: string,
+    materialId: string,
   ): Promise<void> {
     await this.courseMaterialService.assertCanAccessModule(
       userId,
       role,
       courseId,
       moduleId,
+      materialId,
     );
   }
 

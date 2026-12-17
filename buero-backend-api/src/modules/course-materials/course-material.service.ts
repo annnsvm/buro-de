@@ -10,7 +10,10 @@ import {
   Role,
   UserCourseAccessType,
 } from 'src/generated/prisma/enums';
-import { getTrialModuleIds } from '../../common/access/trial-scope';
+import {
+  getTrialScope,
+  trialOpensMaterial,
+} from '../../common/access/trial-scope';
 import { PUBLISHED } from '../../common/content/published';
 import { stripQuizAnswers } from '../../common/content/strip-quiz-answers';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -40,12 +43,21 @@ export class CourseMaterialService {
     }
   }
 
-  /** Перевірка доступу до модуля (для матеріалів); при trial доступні лише вступні модулі. */
+  /**
+   * Перевірка доступу до модуля або до одного матеріалу в ньому.
+   *
+   * На пробному доступі відкриті вступні модулі цілком і, якщо курс так налаштований,
+   * перші уроки наступного модуля. Тому `materialId` треба передавати завжди, коли запит
+   * стосується конкретного матеріалу: без нього перевіряється лише модуль, а в модулі з
+   * відкритим початком це пропустило б і закриті уроки. Без `materialId` метод годиться
+   * тільки для списку матеріалів, де закриті уроки й так віддаються без змісту.
+   */
   async assertCanAccessModule(
     userId: string,
     role: Role,
     courseId: string,
     moduleId: string,
+    materialId?: string,
   ): Promise<void> {
     await this.ensureCourseExists(courseId);
     if (role === Role.teacher) return;
@@ -57,15 +69,46 @@ export class CourseMaterialService {
     }
     if (access.accessType === UserCourseAccessType.trial) {
       /** Empty means nothing is free, not that nothing is checked - see trial-scope. */
-      const trialModuleIds = await getTrialModuleIds(this.prisma, courseId);
-      if (!trialModuleIds.includes(moduleId)) {
+      const scope = await getTrialScope(this.prisma, courseId);
+      const open =
+        materialId === undefined
+          ? scope.moduleIds.includes(moduleId)
+          : trialOpensMaterial(scope, moduleId, materialId);
+      if (!open) {
         throw new ForbiddenException(
-          'На пробному періоді доступні лише матеріали вступних модулів',
+          'На пробному періоді доступні лише безкоштовні уроки курсу',
         );
       }
     }
   }
 
+  /**
+   * Матеріали модуля, закриті для цього студента, хоча сам модуль йому відкритий.
+   *
+   * Буває лише на пробному доступі в модулі, з якого відкрито кілька перших уроків. Для
+   * всіх інших випадків порожньо: або модуль відкритий цілком, або до нього взагалі не
+   * пускає `assertCanAccessModule`.
+   */
+  async lockedMaterialIds(
+    userId: string,
+    role: Role,
+    courseId: string,
+    moduleId: string,
+  ): Promise<ReadonlySet<string>> {
+    if (role === Role.teacher) return new Set();
+    const access = await this.prisma.userCourseAccess.findUnique({
+      where: { userId_courseId: { userId, courseId } },
+    });
+    if (access?.accessType !== UserCourseAccessType.trial) return new Set();
+    const scope = await getTrialScope(this.prisma, courseId);
+    if (scope.partial?.moduleId !== moduleId) return new Set();
+    const open = scope.partial.materialIds;
+    const all = await this.prisma.courseMaterial.findMany({
+      where: { moduleId },
+      select: { id: true },
+    });
+    return new Set(all.map((mat) => mat.id).filter((id) => !open.has(id)));
+  }
 
   private async ensureCourseExists(courseId: string): Promise<void> {
     const course = await this.prisma.course.findUnique({
@@ -90,7 +133,13 @@ export class CourseMaterialService {
     }
   }
 
-  async findAllByModuleId(courseId: string, moduleId: string, viewerRole?: Role) {
+  async findAllByModuleId(
+    courseId: string,
+    moduleId: string,
+    viewerRole?: Role,
+    /** Lessons past the free start of a module on a trial: listed, but without content. */
+    locked: ReadonlySet<string> = new Set(),
+  ) {
     try {
       await this.ensureModuleBelongsToCourse(moduleId, courseId);
       const items = await this.prisma.courseMaterial.findMany({
@@ -101,9 +150,12 @@ export class CourseMaterialService {
           attachments: { orderBy: { orderIndex: 'asc' } },
         },
       });
-      return items.map((item) =>
-        this.toLearnerMaterial(this.omitAttachmentStorageKeys(item), viewerRole),
-      );
+      return items.map((item) => {
+        if (locked.has(item.id)) {
+          return { ...item, content: null, attachments: [], locked: true };
+        }
+        return this.toLearnerMaterial(this.omitAttachmentStorageKeys(item), viewerRole);
+      });
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
       throw this.mapError(error);
