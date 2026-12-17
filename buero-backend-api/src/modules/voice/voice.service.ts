@@ -17,6 +17,7 @@ import { markVoice, UnreadableSpokenMarkingError } from './mark-voice';
 import { VOICE_MIN_BYTES } from './multer-voice-answer.config';
 import { speechToText, speechToTextConfigured, textToSpeech } from './providers';
 import { TranscriptionUnavailableError, type Transcription } from './speech-to-text';
+import { countSpokenWords, spokenText } from './transcript-words';
 import { InvalidVoiceTaskError, parseVoiceTask, type VoiceTask } from './voice-task';
 import {
   GERMAN_CODES,
@@ -286,14 +287,15 @@ export class VoiceService {
       sttModel: heard.model,
     };
 
-    const words = heard.text.trim().split(/\s+/u).filter(Boolean);
-    const refusal = this.screenTranscript(heard, words.length);
+    /** The provider's own labels for what it heard around the speech do not count as words. */
+    const wordCount = countSpokenWords(heard.text);
+    const refusal = this.screenTranscript(heard, wordCount);
     if (refusal) {
       await this.finish(row.id, refusal, spent);
       return {
         status: 'needs_more' as const,
         reason: refusal,
-        words: words.length,
+        words: wordCount,
         min_words: VOICE_MIN_WORDS,
         /** Unchanged: none of these spends one of the student's goes. */
         attempts_left: await this.attemptsLeft(userId, source),
@@ -407,7 +409,15 @@ export class VoiceService {
     heard: Transcription,
     wordCount: number,
   ): VoiceSubmissionStatus | null {
-    if (!heard.text.trim()) return VoiceSubmissionStatus.too_quiet;
+    /**
+     * Nothing said, rather than not enough said.
+     *
+     * A take holding only the provider's labels - `[laughs]` for a noisy room, and nothing else -
+     * has no speech in it at all, so the student is told their voice could not be heard instead
+     * of being told to say more. Both refusals cost the same, which is nothing; the difference is
+     * only which of them is true.
+     */
+    if (!spokenText(heard.text)) return VoiceSubmissionStatus.too_quiet;
     if (wordCount < VOICE_MIN_WORDS) return VoiceSubmissionStatus.too_few_words;
 
     /**
