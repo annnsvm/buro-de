@@ -1,4 +1,5 @@
-import { type FC, useState } from 'react';
+import { type FC, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -15,7 +16,11 @@ import { useTranslation } from 'react-i18next';
 const STARTING_POINTS = [
   { id: 'zero', level: 'A1' },
   { id: 'basics', level: 'A2' },
-  { id: 'speaking', level: 'B1' },
+  /**
+   * Той, хто вже трохи говорить, теж іде в A2.1: курсу вищого рівня, який можна відкрити,
+   * поки немає, а вести людину до «Незабаром» означало залишити її ні з чим.
+   */
+  { id: 'speaking', level: 'A2' },
 ] as const;
 
 export type WhereToStartProps = {
@@ -30,7 +35,7 @@ export type WhereToStartProps = {
  * "Where do I start?" - the question the catalogue exists to answer.
  *
  * Three taps, no grading, no account. It ends by pointing at a course to *begin free*
- * rather than to buy: the trial is permanent and covers the first two modules, so a person
+ * rather than to buy: the trial is permanent and covers the opening modules, so a person
  * who has just admitted they do not know their level can find out at no cost. That is also
  * why this does not need to be accurate - only pointed in the right direction. If it is a
  * level out, the course itself says so within a lesson, for free.
@@ -45,6 +50,15 @@ const WhereToStart: FC<WhereToStartProps> = ({
 }) => {
   const { t } = useTranslation();
   const [answered, setAnswered] = useState<string | null>(null);
+  const location = useLocation();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  /** Кнопка «Дізнатись свій рівень» з головної веде сюди, а SPA сама до якоря не гортає. */
+  useEffect(() => {
+    if (location.hash === '#where-to-start') {
+      rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [location.hash]);
 
   const options = STARTING_POINTS.filter((point) =>
     availableLevels.includes(point.level),
@@ -56,7 +70,11 @@ const WhereToStart: FC<WhereToStartProps> = ({
   );
 
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-4 rounded-[28px] border border-white/20 bg-white/10 p-6 backdrop-blur-md sm:p-7">
+    <div
+      id="where-to-start"
+      ref={rootRef}
+      className="flex min-w-0 max-w-full scroll-mt-28 flex-col gap-4 rounded-[28px] border border-white/20 bg-white/10 p-6 backdrop-blur-md sm:p-7"
+    >
       <p className="text-xl font-bold tracking-[-0.03em] text-white">
         {t('courses.whereToStart.title')}
       </p>

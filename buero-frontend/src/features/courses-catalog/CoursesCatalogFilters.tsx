@@ -76,7 +76,11 @@ const CoursesCatalogFilters = ({
               <span className="mr-1.5 text-xs font-bold tracking-[0.06em] uppercase text-[var(--color-text-secondary)]">
                 {t('courses.level')}
               </span>
-              {levels.map(({ level, available }) => {
+              {/**
+               * Лише рівні, на яких є курс. Неактивні B1-C1 обіцяли сходи, яких на сайті
+               * поки немає.
+               */}
+              {levels.filter((entry) => entry.available).map(({ level, available }) => {
                 const isActive = level === activeLevel;
                 return (
                   <button

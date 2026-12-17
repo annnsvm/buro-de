@@ -42,6 +42,25 @@ export const trackPurchase = (purchase: {
 };
 
 /**
+ * Reports a finished sign-up: the account exists and the email is confirmed.
+ *
+ * Sent after the code from the email is accepted, not when the form is submitted, because
+ * an unconfirmed address is not a student yet and an ad optimised for form submissions
+ * would learn to bring people who never open the letter. `eventID` is the account id, so
+ * a second copy of the same registration is dropped by Meta.
+ *
+ * Like the rest of this file it does nothing without consent: the pixel is simply absent.
+ */
+export const trackCompleteRegistration = (registration: { userId?: string }): void => {
+  window.fbq?.(
+    'track',
+    'CompleteRegistration',
+    { status: true },
+    registration.userId ? { eventID: `reg-${registration.userId}` } : undefined,
+  );
+};
+
+/**
  * The two cookies Meta sets in the student's own browser.
  *
  * `_fbp` identifies the browser; `_fbc` carries the click that brought them from an ad.

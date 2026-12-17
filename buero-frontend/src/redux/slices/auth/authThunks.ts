@@ -16,6 +16,9 @@ export const loginThunk = createAsyncThunk<void, LoginPayload>(
       if (result.data?.user) {
         dispatch(addUser(result.data.user));
       }
+      /** Лише тут реєстрація справді завершена: пошту підтверджено, акаунт створено. */
+      const { trackCompleteRegistration } = await import('@/analytics');
+      trackCompleteRegistration({ userId: result.data?.user?.id });
       return;
     } catch (error: unknown) {
       return rejectWithValue(authFailure(error));

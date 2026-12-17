@@ -192,7 +192,7 @@ describe('the student story block', () => {
     });
     const story = screen.getByRole('heading', { name: TITLE });
     const benefits = screen.getByRole('heading', {
-      name: 'Мова і життя в Німеччині - в одному місці',
+      name: 'Німецька для життя в Німеччині, а не для підручника',
     });
 
     const isBefore = (a: Element, b: Element) =>

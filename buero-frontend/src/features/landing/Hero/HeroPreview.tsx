@@ -20,7 +20,7 @@ const HeroPreview: FC = () => {
         <div className="mt-3 h-0.5 w-14 bg-[var(--color-accent-primary)]/80" />
         <div className="mt-2 h-px w-full bg-white/20" />
         <p className="mt-6 max-w-full font-[family-name:var(--font-heading)] text-[clamp(1.75rem,14cqi,3.75rem)] leading-none font-bold tracking-[-0.04em] sm:mt-8">
-          Ankommen
+          Klub
         </p>
       </article>
 

@@ -21,6 +21,9 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   { q: 'faqQ5', a: 'faqA5' },
   { q: 'faqQ6', a: 'faqA6' },
   { q: 'faqQ8', a: 'faqA8' },
+  /** Головна обіцяє, що говорити стане не страшно - тут чесно, де саме говорять. */
+  { q: 'faqQ9', a: 'faqA9' },
+  { q: 'faqQ10', a: 'faqA10' },
   /**
    * Money back is the one answer somebody reads before deciding to pay, and the short
    * version cannot carry the conditions, so it points at the terms rather than paraphrasing
