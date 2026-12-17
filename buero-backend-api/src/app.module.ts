@@ -24,6 +24,7 @@ import { VocabularyModule } from './modules/vocabulary/vocabulary.module';
 import { LessonNotesModule } from './modules/lesson-notes/lesson-notes.module';
 import { LessonRequestsModule } from './modules/lesson-requests/lesson-requests.module';
 import { ContactModule } from './modules/contact/contact.module';
+import { WaitlistModule } from './modules/waitlist/waitlist.module';
 import { StudentsModule } from "./modules/students/students.module";
 
 @Module({
@@ -78,6 +79,7 @@ import { StudentsModule } from "./modules/students/students.module";
     LessonNotesModule,
     LessonRequestsModule,
     ContactModule,
+    WaitlistModule,
   ],
   providers: [
     {

@@ -10,3 +10,4 @@ export { default as Faq } from './Faq';
 export { default as LearningLoop } from './LearningLoop';
 export { default as VocabularyDemo } from './VocabularyDemo';
 export { default as QuizDemo } from './QuizDemo';
+export { default as Club } from './Club';

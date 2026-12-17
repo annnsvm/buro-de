@@ -28,6 +28,7 @@ import { selectUserRole } from '@/redux/slices/user/userSelectors';
 import { requestCourseTrial } from '@/features/courses-catalog/courseTrialFlow';
 import type { ApiCourseWithTree } from '@/pages/CoursePage/coursePageMappers';
 import { isCourseComingSoon } from './isCourseComingSoon';
+import { WaitlistForm } from '@/features/waitlist';
 
 const useQuietScrollRef = () => {
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -303,32 +304,52 @@ const CourseInfoModal: React.FC<CourseInfoModalProps> = ({
             </button>
           ) : null}
 
-          <dl className="mt-4 grid grid-cols-3 gap-3 border-y border-[var(--color-border-default)] py-3 text-sm text-[var(--color-text-secondary)]">
-            <div>
-              <dt>{t('courses.modal.lessons')}</dt>
-              <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
-                {course.lessonsCount}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('courses.modal.duration')}</dt>
-              <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
-                {t('courses.modal.hours', { count: course.durationHours })}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('courses.level')}</dt>
-              <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-text-primary)]">
-                {course.levelLabel}
-              </dd>
-            </div>
-          </dl>
+          {/**
+           * Курс, якого ще немає, не показує "0 уроків" і ціну: це не продає, а лише
+           * лякає. Замість цього людина може залишити пошту.
+           */}
+          {comingSoon && !isTeacher ? null : (
+            <dl className="mt-4 grid grid-cols-3 gap-3 border-y border-[var(--color-border-default)] py-3 text-sm text-[var(--color-text-secondary)]">
+              <div>
+                <dt>{t('courses.modal.lessons')}</dt>
+                <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+                  {course.lessonsCount}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('courses.modal.duration')}</dt>
+                <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+                  {t('courses.modal.hours', { count: course.durationHours })}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('courses.level')}</dt>
+                <dd className="mt-1 text-lg font-semibold tracking-[-0.02em] text-[var(--color-text-primary)]">
+                  {course.levelLabel}
+                </dd>
+              </div>
+            </dl>
+          )}
 
           <div className="mt-3" role="region" aria-label={t('courses.modal.priceActions')}>
-            <p className="text-3xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)] sm:text-4xl">
-              {totalPrice}
-            </p>
-            <p className="mt-1 text-base text-[var(--color-text-secondary)]">{t('courses.modal.priceNote')}</p>
+            {comingSoon && !isTeacher ? (
+              <>
+                <p className="text-2xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+                  {t('courses.comingSoonTitle')}
+                </p>
+                <p className="mt-1 text-base text-[var(--color-text-secondary)]">
+                  {t('courses.comingSoonHint')}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-3xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)] sm:text-4xl">
+                  {totalPrice}
+                </p>
+                <p className="mt-1 text-base text-[var(--color-text-secondary)]">{t('courses.modal.priceNote')}</p>
+                <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{t('courses.modal.refundNote')}</p>
+              </>
+            )}
             {/**
              * Only a bought course simply carries on. A trial falls to the last branch -
              * price, "buy", "try" - because that is what it is: a course the student has
@@ -369,13 +390,7 @@ const CourseInfoModal: React.FC<CourseInfoModalProps> = ({
                   {t('courses.continueLearning')}
                 </Button>
               ) : comingSoon ? (
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex cursor-not-allowed items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-section)] px-6 py-3 text-base font-semibold text-[var(--color-text-secondary)]"
-                >
-                  {t('courses.comingSoon')}
-                </button>
+                <WaitlistForm topic="course" courseId={courseId} source="course-modal" />
               ) : (
                 <>
                   <CheckoutButton

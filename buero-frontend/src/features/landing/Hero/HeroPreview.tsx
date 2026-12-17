@@ -20,7 +20,7 @@ const HeroPreview: FC = () => {
         <div className="mt-3 h-0.5 w-14 bg-[var(--color-accent-primary)]/80" />
         <div className="mt-2 h-px w-full bg-white/20" />
         <p className="mt-6 max-w-full font-[family-name:var(--font-heading)] text-[clamp(1.75rem,14cqi,3.75rem)] leading-none font-bold tracking-[-0.04em] sm:mt-8">
-          Ankommen
+          Klub
         </p>
       </article>
 
@@ -32,8 +32,8 @@ const HeroPreview: FC = () => {
           <span className="text-white/50">{t('landing.heroCardLanguageLessons')}</span>
         </p>
         <div className="mt-3 h-1 w-20 rounded-full bg-[var(--color-accent-primary)]/80" />
-        <p className="mt-2 font-[family-name:var(--font-heading)] text-7xl leading-none font-bold tracking-[-0.06em] text-white/90 sm:text-8xl">
-          A1
+        <p className="mt-2 font-[family-name:var(--font-heading)] text-6xl leading-none font-bold tracking-[-0.06em] text-white/90 sm:text-7xl">
+          A1-A2
         </p>
       </article>
     </div>

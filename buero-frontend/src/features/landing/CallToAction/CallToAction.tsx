@@ -43,7 +43,7 @@ const CallToAction: React.FC<CallToActionProps> = ({
               </p>
               <div className="mt-3 h-1 w-16 rounded-full bg-[var(--color-accent-primary)]/80" />
               <p className="mt-2 font-[family-name:var(--font-heading)] text-6xl leading-none font-bold tracking-[-0.06em] text-white/90 sm:text-7xl">
-                B1
+                A2.1
               </p>
             </article>
           </div>

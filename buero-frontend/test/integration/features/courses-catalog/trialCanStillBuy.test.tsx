@@ -134,7 +134,7 @@ describe('the course modal for a student on a trial', () => {
     openModalFor([{ course_id: COURSE_ID, access_type: 'trial' }]);
 
     expect(
-      await screen.findByText('Перший модуль відкритий безкоштовно.'),
+      await screen.findByText('Перші уроки безкоштовно: відео, вправи і словник. Картка не потрібна.'),
     ).toBeInTheDocument();
   });
 

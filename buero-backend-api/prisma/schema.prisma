@@ -398,6 +398,7 @@ model Course {
   courseProgress    CourseProgress[]
   resumePoints      CourseResumePoint[]
   vocabularyEntries UserVocabularyEntry[]
+  waitlistEntries   WaitlistEntry[]
 
   @@index([teacherId])
   @@index([level])
@@ -1131,4 +1132,34 @@ model QuestionAttempt {
   @@index([userId, questionId])
   @@index([userId, answeredAt])
   @@map("question_attempts")
+}
+
+// ─── Waitlist ───────────────────────────────────────────────────────────────
+
+/// Хтось попросив написати йому, коли щось відкриється: курс, якого ще немає, або клуб.
+///
+/// Окремо від користувачів, бо акаунт для цього не потрібен: людина з реклами залишає
+/// тільки пошту, і просити її спершу придумати пароль означало б втратити її на
+/// півдорозі. Якщо згодом вона зареєструється, пошта зв'яже обидва записи.
+///
+/// Одна людина на одну тему - один рядок. Повторне натискання нічого не дублює, а лише
+/// оновлює мову, щоб лист про відкриття прийшов тією, якою людина читає зараз.
+model WaitlistEntry {
+  id        String   @id @default(uuid())
+  email     String
+  /// Що саме чекають: "course" або "club". Рядок, а не enum, щоб нова тема не вимагала міграції.
+  topic     String
+  /// Для теми "course" - який саме курс. Null для клубу.
+  courseId  String?  @map("course_id")
+  locale    String   @default("uk")
+  /// Звідки прийшли: сторінка чи кнопка. Лише для того, щоб розуміти, яке місце працює.
+  source    String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  course Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([email, topic, courseId])
+  @@index([courseId])
+  @@map("waitlist_entries")
 }

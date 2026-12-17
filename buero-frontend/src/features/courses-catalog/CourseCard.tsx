@@ -15,6 +15,7 @@ import { deleteCourseCopy } from '@/features/course-managment/domain/deleteCours
 import { isCourseComingSoon } from '@/features/courses-catalog/isCourseComingSoon';
 import { prefetchCourseWorkspace } from '@/api/courseWorkspaceCache';
 import { requestCourseTrial } from '@/features/courses-catalog/courseTrialFlow';
+import { WaitlistForm } from '@/features/waitlist';
 import { useAppDispatch } from '@/redux/hooks';
 import { selectIsAuthenticated } from '@/redux/slices/auth';
 import { optimizeCloudinaryUrl } from '@/helpers/optimizeCloudinaryUrl';
@@ -70,6 +71,7 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
   const [resolvedModuleCount, setResolvedModuleCount] = useState<number | null>(null);
   const [isLoadingDeleteInfo, setIsLoadingDeleteInfo] = useState(false);
   const [isDeletingCourse, setIsDeletingCourse] = useState(false);
+  const [waitlistOpen, setWaitlistOpen] = useState(false);
 
   const openCourseInfo = () => {
     pushUiModal({
@@ -96,7 +98,7 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
   };
   const handleCardClick = (e: MouseEvent) => {
     
-    const isButtonClick = (e.target as HTMLElement).closest('button, a');
+    const isButtonClick = (e.target as HTMLElement).closest('button, a, input, form, label');
     
     if (isButtonClick) {
       return;
@@ -109,8 +111,15 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
     openCourseInfo();
   };
 
-  const trialButtonClassName =
-    'inline-flex shrink-0 items-center justify-center rounded-full border border-[var(--opacity-neutral-darkest-15)] bg-[var(--color-neutral-white)] px-6 py-3 text-base font-semibold text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--opacity-neutral-darkest-5)]';
+  /**
+   * Both buttons span the card and sit one under the other. Side by side they had to share
+   * whatever width the price left, so "Спробувати безкоштовно" wrapped or pushed "Купити"
+   * onto a line of its own, and every card broke in a different place.
+   */
+  const actionButtonBase =
+    'inline-flex h-12 w-full items-center justify-center rounded-full px-5 text-base font-semibold transition-colors';
+  const trialButtonClassName = `${actionButtonBase} border border-[var(--opacity-neutral-darkest-15)] bg-[var(--color-neutral-white)] text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:bg-[var(--opacity-neutral-darkest-5)]`;
+  const primaryButtonClassName = `${actionButtonBase} bg-[var(--color-primary)] text-[var(--color-text-on-accent)] hover:bg-[var(--color-primary-hover)]`;
 
   /**
    * A trial is a standing free tier granted per course, not one trial per account,
@@ -150,44 +159,66 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
 
   const comingSoon = isCourseComingSoon({ isPublished, lessonsCount });
 
-  const comingSoonLabel = (
-    <button
-      type="button"
-      disabled
-      className="inline-flex shrink-0 cursor-not-allowed items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-surface-section)] px-6 py-3 text-base font-semibold text-[var(--color-text-secondary)]"
-    >
-      {t('courses.comingSoon')}
-    </button>
-  );
-
-  const purchaseActions = (
-    <div className="flex w-full flex-wrap items-center gap-2">
-      <span className="mr-auto text-2xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
-        {displayPrice}
-      </span>
-      {comingSoon ? (
-        comingSoonLabel
+  /**
+   * «Незабаром» нічого не продавав і нікого не запам'ятовував. Тепер курс, якого ще немає,
+   * збирає пошти тих, хто його чекає: у день відкриття їм буде кому написати першими.
+   * Ціни й "0 уроків" тут немає - на порожньому курсі вони лише підточують довіру до готових.
+   */
+  /**
+   * Same three rows as a course on sale - a headline where the price goes, the main button,
+   * and a quiet second row - so a course that is not out yet lines up with its neighbours
+   * instead of starting its own layout.
+   */
+  const waitlistActions = (
+    <div className="flex w-full flex-col gap-2">
+      <p className="flex h-9 items-center text-xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+        {t('courses.comingSoonTitle')}
+      </p>
+      {waitlistOpen ? (
+        <WaitlistForm topic="course" courseId={id} source="catalog-card" />
       ) : (
         <>
-          {canShowTrialButton ? (
-            <button
-              type="button"
-              onClick={handleTrialClick}
-              className={trialButtonClassName}
-              aria-label={t('courses.startTrialAria', { title })}
-            >
-              {t('courses.trial')}
-            </button>
-          ) : null}
           <button
             type="button"
-            onClick={handleBuyClick}
-            className="inline-flex shrink-0 items-center justify-center rounded-full bg-[var(--color-primary)] px-6 py-3 text-base font-semibold text-[var(--color-text-on-accent)] transition-colors hover:bg-[var(--color-primary-hover)]"
+            onClick={(e) => {
+              e.stopPropagation();
+              setWaitlistOpen(true);
+            }}
+            className={primaryButtonClassName}
           >
-            {t('courses.buyCourse')}
+            {t('courses.notifyWhenOut')}
           </button>
+          <p className="flex h-12 items-center justify-center text-center text-sm text-[var(--color-text-secondary)]">
+            {t('courses.comingSoonHint')}
+          </p>
         </>
       )}
+    </div>
+  );
+
+  const purchaseActions = comingSoon ? (
+    waitlistActions
+  ) : (
+    <div className="flex w-full flex-col gap-2">
+      <p className="flex h-9 items-baseline justify-between gap-3">
+        <span className="text-2xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+          {displayPrice}
+        </span>
+        <span className="text-xs text-[var(--color-text-secondary)]">{t('courses.priceOnce')}</span>
+      </p>
+      <button type="button" onClick={handleBuyClick} className={primaryButtonClassName}>
+        {t('courses.buyCourse')}
+      </button>
+      {canShowTrialButton ? (
+        <button
+          type="button"
+          onClick={handleTrialClick}
+          className={trialButtonClassName}
+          aria-label={t('courses.startTrialAria', { title })}
+        >
+          {t('courses.trial')}
+        </button>
+      ) : null}
     </div>
   );
 
@@ -415,14 +446,18 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
           </p>
           <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-5 text-xs text-[var(--color-text-secondary)]">
             <span className="font-semibold text-[var(--color-text-primary)]">{levelLabel}</span>
-            <span className="flex items-center gap-1.5">
-              <Icon name="icon-book" size={16} className="text-[var(--color-text-secondary)]" />
-              {t('courses.lessonsCount', { count: lessonsCount })}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Icon name="icon-schedule" size={16} className="text-[var(--color-text-secondary)]" />
-              {durationHours}h
-            </span>
+            {comingSoon && variant !== 'teacher-catalog' ? null : (
+              <>
+                <span className="flex items-center gap-1.5">
+                  <Icon name="icon-book" size={16} className="text-[var(--color-text-secondary)]" />
+                  {t('courses.lessonsCount', { count: lessonsCount })}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Icon name="icon-schedule" size={16} className="text-[var(--color-text-secondary)]" />
+                  {durationHours}h
+                </span>
+              </>
+            )}
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">

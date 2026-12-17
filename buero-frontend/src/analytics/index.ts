@@ -8,4 +8,10 @@ export {
   type CheckoutConsent,
   type ConsentDecision,
 } from './consent';
-export { loadMetaPixel, readMetaCookies, trackPageView, trackPurchase } from './metaPixel';
+export {
+  loadMetaPixel,
+  readMetaCookies,
+  trackCompleteRegistration,
+  trackPageView,
+  trackPurchase,
+} from './metaPixel';

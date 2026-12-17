@@ -65,7 +65,7 @@ describe('a course the student has not bought', () => {
   it('shows the price and both buttons on "My learning"', async () => {
     renderCard(card({ accessIsTrial: true }));
 
-    expect(await screen.findByText('Спробувати')).toBeInTheDocument();
+    expect(await screen.findByText('Спробувати безкоштовно')).toBeInTheDocument();
     expect(screen.getByText('Купити')).toBeInTheDocument();
     expect(screen.getByText('€100.00')).toBeInTheDocument();
   });
@@ -77,20 +77,20 @@ describe('a course the student has not bought', () => {
     );
 
     expect(await screen.findByText('Пройдено 25 з 111')).toBeInTheDocument();
-    expect(screen.getByText('Спробувати')).toBeInTheDocument();
+    expect(screen.getByText('Спробувати безкоштовно')).toBeInTheDocument();
   });
 
   it('does not say it is being carried on', async () => {
     renderCard(card({ accessIsTrial: true }));
 
-    await screen.findByText('Спробувати');
+    await screen.findByText('Спробувати безкоштовно');
     expect(screen.queryByText('Продовжити навчання')).not.toBeInTheDocument();
   });
 
   it('shows the same panel in the catalogue', async () => {
     renderCard(card({ variant: 'catalog', isAdded: true, accessIsTrial: true }));
 
-    expect(await screen.findByText('Спробувати')).toBeInTheDocument();
+    expect(await screen.findByText('Спробувати безкоштовно')).toBeInTheDocument();
     expect(screen.getByText('Купити')).toBeInTheDocument();
     expect(screen.queryByText('Продовжити навчання')).not.toBeInTheDocument();
   });
@@ -141,7 +141,7 @@ describe('pressing "try" on a course whose free part is already open', () => {
     );
 
     renderCard(card({ accessIsTrial: true }));
-    await userEvent.click(await screen.findByText('Спробувати'));
+    await userEvent.click(await screen.findByText('Спробувати безкоштовно'));
 
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/courses/course-1'));
     expect(startTrialCalls).toBe(0);
@@ -150,7 +150,7 @@ describe('pressing "try" on a course whose free part is already open', () => {
   /** Where it goes matters as much: into the course, not back to the catalogue. */
   it('opens the course rather than the catalogue', async () => {
     renderCard(card({ accessIsTrial: true }));
-    await userEvent.click(await screen.findByText('Спробувати'));
+    await userEvent.click(await screen.findByText('Спробувати безкоштовно'));
 
     await waitFor(() =>
       expect(screen.getByTestId('where')).toHaveTextContent('/courses/course-1'),
@@ -169,7 +169,7 @@ describe('pressing "try" on a course whose free part is already open', () => {
     );
 
     renderCard(card({ variant: 'catalog', accessIsTrial: false }), true);
-    await userEvent.click(await screen.findByText('Спробувати'));
+    await userEvent.click(await screen.findByText('Спробувати безкоштовно'));
 
     await waitFor(() => expect(startTrialCalls).toBe(1));
   });

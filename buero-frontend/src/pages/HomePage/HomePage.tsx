@@ -1,5 +1,6 @@
 import {
   CallToAction,
+  Club,
   Faq,
   Hero,
   LearningLoop,
@@ -22,6 +23,8 @@ const HomePage: React.FC = () => {
       {/* Діма's story answers the fear Pain just named, so it comes before the benefits. */}
       <PlatformPreview />
       <WhyBuro />
+      {/* Курс пояснює, клуб дає з ким говорити - відповідь на біль, з якої почалася сторінка. */}
+      <Club />
       <LearningLoop />
       <VocabularyDemo />
       <QuizDemo />
