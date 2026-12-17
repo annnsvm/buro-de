@@ -18,8 +18,18 @@ export const VOICE_LIMITS: AttemptLimits = {
    * knows whether it was worth paying for, so a day has to have a ceiling of its own.
    */
   dailyLimit: Number(process.env.VOICE_DAILY_LIMIT ?? 10),
-  /** Zero or unset means no breaker, which is right while volume is tiny. */
-  monthlyBudget: Number(process.env.VOICE_MONTHLY_BUDGET_CHECKS ?? 0),
+  /**
+   * A breaker for the month, on by default - and the letters' is not.
+   *
+   * Unset still means no breaker in the shared rules, so the default is a number rather than
+   * zero: this task buys a transcription from a plan with a fixed monthly allowance, and a plan
+   * that runs out mid-month stops being a cost and starts being an outage. A hundred checks is
+   * about 75 minutes of audio, which sits inside the smallest paid plan with room to spare.
+   *
+   * Reaching it is not an error. The task turns into self-checking and opens the sample answer,
+   * so a student still has something to practise with for the rest of the month.
+   */
+  monthlyBudget: Number(process.env.VOICE_MONTHLY_BUDGET_CHECKS ?? 100),
 };
 
 /**
