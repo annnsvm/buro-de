@@ -32,9 +32,8 @@ vi.mock('@/api/voiceApi', () => ({
   submitVoiceAnswer: (...args: unknown[]) => submitVoiceAnswer(...args),
 }));
 
-const { default: PracticeSpeakingBlock } = await import(
-  '@/features/course-learning/PracticePanel/PracticeSpeakingBlock'
-);
+const { default: PracticeSpeakingBlock } =
+  await import('@/features/course-learning/PracticePanel/PracticeSpeakingBlock');
 
 beforeAll(async () => {
   await i18nReady;
@@ -54,11 +53,7 @@ export const voiceTask = (overrides: Record<string, unknown> = {}) => ({
   title: 'Дзвінок до відділу',
   task: 'Зателефонуйте і попросіть перенести зустріч на четвер.',
   persona: 'Frau Berg, керівниця відділу',
-  criteria: [
-    'Привітався і назвав себе',
-    'Попросив перенести зустріч',
-    'Назвав новий день',
-  ],
+  criteria: ['Привітався і назвав себе', 'Попросив перенести зустріч', 'Назвав новий день'],
   max_score: 3,
   attempts_used: 0,
   attempts_per_window: 3,
@@ -102,7 +97,8 @@ describe('a checked spoken task on the page', () => {
 
     expect(await screen.findByText('Привітався і назвав себе')).toBeInTheDocument();
     expect(screen.getByText('Попросив перенести зустріч')).toBeInTheDocument();
-    expect(screen.getByText(/За чим оцінюємо \(3 бал/)).toBeInTheDocument();
+    /** Listed in the task's own message now, rather than folded away under a tab. */
+    expect(screen.getByText('Назвав новий день')).toBeInTheDocument();
   });
 
   /** The point of the file. */
@@ -117,8 +113,12 @@ describe('a checked spoken task on the page', () => {
     expect(deleted).toBeInTheDocument();
     expect(kept).toBeInTheDocument();
     expect(deleted.textContent).not.toBe(kept.textContent);
-    /** And where the takes live, in its own sentence rather than buried in the one above. */
-    expect(screen.getByText(/лишаються тільки у цьому браузері/)).toBeInTheDocument();
+    /**
+     * And where the takes live, in its own sentence rather than buried in the one above - said
+     * without naming a server, which is a word that means nothing to the person reading it.
+     */
+    expect(screen.getByText(/Дублі лишаються тільки у вас/)).toBeInTheDocument();
+    expect(screen.queryByText(/сервер/i)).toBeNull();
   });
 
   /**
@@ -149,7 +149,8 @@ describe('a checked spoken task on the page', () => {
 
     await screen.findByText(/Зателефонуйте/);
     expect(screen.getByText('01')).toBeInTheDocument();
-    expect(screen.getByText('02')).toBeInTheDocument();
+    /** The thread names its own number instead of wearing it as a card's corner figure. */
+    expect(screen.getByText('Завдання 2')).toBeInTheDocument();
   });
 
   /**
@@ -161,7 +162,9 @@ describe('a checked spoken task on the page', () => {
 
     await screen.findByText(/Зателефонуйте/);
     expect(screen.getAllByText(/не вміє записувати звук/i).length).toBeGreaterThan(1);
-    expect(screen.queryByRole('button', { name: /Надіслати на перевірку/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Надіслати на перевірку/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('names a task whose criteria are not written yet rather than hiding it', async () => {
@@ -286,7 +289,8 @@ describe('coming back to a task that was already marked', () => {
   it('says what the transcript is for, and that pronunciation is not marked', async () => {
     renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
 
-    expect(await screen.findByText('Що почула машина')).toBeInTheDocument();
+    /** The transcript is the student's own message now, so what is pinned is what it is for. */
+    expect(await screen.findByText(/Guten Tag, hier spricht Anna/)).toBeInTheDocument();
     expect(screen.getByText(/Вимову, наголос та інтонацію вона не оцінює/)).toBeInTheDocument();
   });
 
@@ -294,11 +298,20 @@ describe('coming back to a task that was already marked', () => {
   it('explains only the point that was lost', async () => {
     renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
 
-    const lost = await screen.findByText('Не зараховано');
-    const list = lost.parentElement as HTMLElement;
-    expect(within(list).getByText('Назвав новий день')).toBeInTheDocument();
-    expect(within(list).getByText('Новий день не прозвучав.')).toBeInTheDocument();
-    expect(within(list).queryByText('Привітався і назвав себе')).not.toBeInTheDocument();
+    /**
+     * Every criterion is in the answer now, ticked or crossed, which is what a student asked to
+     * speak again needs to see. Only the one that was lost carries a reason: a sentence under a
+     * point that was earned is noise, and three of them bury the one that matters.
+     */
+    const reason = await screen.findByText('Новий день не прозвучав.');
+    const lost = reason.closest('li') as HTMLElement;
+    expect(within(lost).getByText(/Назвав новий день/)).toBeInTheDocument();
+
+    const earned = screen.getAllByText(/Привітався і назвав себе/);
+    expect(earned.length).toBeGreaterThan(0);
+    for (const line of earned) {
+      expect(line.closest('li')?.textContent).not.toContain('Новий день не прозвучав.');
+    }
   });
 
   /**
@@ -314,5 +327,92 @@ describe('coming back to a task that was already marked', () => {
     await screen.findByText('Gut, dann sehen wir uns am Donnerstag.');
     expect(screen.getByText(/Цього разу без голосу/)).toBeInTheDocument();
     expect(container.querySelectorAll('audio')).toHaveLength(0);
+  });
+});
+
+/**
+ * A lesson whose Sprechen block is only checked tasks - which is what the new lessons look like.
+ *
+ * With nothing above to tell them apart from, the heading and the promise belong at the top of
+ * the block rather than under a second heading halfway down. The promise itself is the part that
+ * must not fall through the gap: a screen that deletes the recording and never says so is worse
+ * than one that says it twice.
+ */
+describe('a block with nothing but checked tasks', () => {
+  beforeEach(() => {
+    fetchSpeakingTasks.mockReset();
+    fetchPracticeVoiceTasks.mockReset();
+    submitVoiceAnswer.mockReset();
+    fetchSpeakingTasks.mockResolvedValue({ tasks: [] });
+    fetchPracticeVoiceTasks.mockResolvedValue({ tasks: [voiceTask()], unusable: [] });
+  });
+
+  it('makes the promise once, at the top, in the block it belongs to', async () => {
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    await screen.findByText(/Зателефонуйте/);
+    expect(screen.getAllByText(/Запис не зберігається/)).toHaveLength(1);
+    /** The promise that belongs to tasks that are not here is not made. */
+    expect(screen.queryByText(/Завдання вгорі ви перевіряєте самі за зразком/)).toBeNull();
+    expect(screen.queryByText(/порівняйте зі зразком/)).toBeNull();
+  });
+
+  it('draws no second heading over a block with one half', async () => {
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    await screen.findByText(/Зателефонуйте/);
+    expect(screen.getByRole('heading', { name: 'Sprechen' })).toBeInTheDocument();
+    expect(screen.queryByText('Завдання з перевіркою')).toBeNull();
+  });
+
+  it('says it is empty only when it really is', async () => {
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    await screen.findByText(/Зателефонуйте/);
+    expect(screen.queryByText(/Усних завдань у цьому уроці немає/)).toBeNull();
+  });
+});
+
+/**
+ * The head of each conversation.
+ *
+ * It used to lead with "Завдання 1" and put the person underneath it, which reads as a form with
+ * a name attached. A chat leads with the person.
+ */
+describe('the head of a conversation', () => {
+  beforeEach(() => {
+    fetchSpeakingTasks.mockReset();
+    fetchPracticeVoiceTasks.mockReset();
+    submitVoiceAnswer.mockReset();
+    fetchSpeakingTasks.mockResolvedValue({ tasks: [] });
+    fetchPracticeVoiceTasks.mockResolvedValue({
+      tasks: [voiceTask({ persona: 'Max, ваш друг' })],
+      unusable: [],
+    });
+  });
+
+  it('leads with who is writing', async () => {
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    expect(await screen.findByText('Max, ваш друг')).toBeInTheDocument();
+    expect(screen.getByText('пише вам')).toBeInTheDocument();
+  });
+
+  /** The number is still there - it is how a student counts their way through the practice. */
+  it('keeps the task number without leading with it', async () => {
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    expect(await screen.findByText('Завдання 1')).toBeInTheDocument();
+  });
+
+  /** A task nobody plays answers for Büro, so the circle is never blank. */
+  it('names the school when the task has no character', async () => {
+    fetchPracticeVoiceTasks.mockResolvedValue({
+      tasks: [voiceTask({ persona: null })],
+      unusable: [],
+    });
+    renderWithProviders(<PracticeSpeakingBlock courseMaterialId="practice-1" />);
+
+    expect(await screen.findByText('Büro')).toBeInTheDocument();
   });
 });

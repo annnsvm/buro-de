@@ -178,7 +178,7 @@ describe('a recording that was not enough', () => {
     await recordAndSend();
 
     await screen.findByText(/Почули 4 слів/);
-    expect(screen.getByText(/Ваші дублі: 1 з 10/)).toBeInTheDocument();
+    expect(screen.getByText(/Ваші дублі: 1 з 3/)).toBeInTheDocument();
   });
 });
 
@@ -189,7 +189,7 @@ describe('a check that could not run', () => {
 
     expect(await screen.findByText(/Не вдалося розпізнати запис/)).toBeInTheDocument();
     expect(screen.getByText('Перевірку не зараховано.')).toBeInTheDocument();
-    expect(screen.getByText(/Ваші дублі: 1 з 10/)).toBeInTheDocument();
+    expect(screen.getByText(/Ваші дублі: 1 з 3/)).toBeInTheDocument();
   });
 
   it('tells the checker apart from the transcription', async () => {
@@ -252,7 +252,7 @@ describe('a take that is too short to send', () => {
     microphone.advance(1_000);
     await user.click(await screen.findByRole('button', { name: /Зупинити/ }));
 
-    await screen.findByText(/Ваші дублі: 1 з 10/);
+    await screen.findByText(/Ваші дублі: 1 з 3/);
     expect(await screen.findByRole('button', { name: /Надіслати на перевірку/ })).toBeDisabled();
     expect(screen.getAllByText(/Закоротко/).length).toBeGreaterThan(0);
     expect(submitVoiceAnswer).not.toHaveBeenCalled();

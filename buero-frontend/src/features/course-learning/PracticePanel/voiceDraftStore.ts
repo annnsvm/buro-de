@@ -17,8 +17,15 @@ const DB_NAME = 'buero-voice-drafts';
 const DB_VERSION = 1;
 const STORE = 'takes';
 
-/** Ten per task, as specified. Per task rather than overall, so one lesson does not crowd out another. */
-export const MAX_TAKES = 10;
+/**
+ * Three per task. Per task rather than overall, so one lesson does not crowd out another.
+ *
+ * The specification said ten, and ten turned out to be a number nobody uses: a student who has
+ * recorded the same two sentences ten times is not choosing between them any more. Three is one
+ * honest try, one after hearing yourself, and one more - and three fit on the screen at once,
+ * which is what makes choosing between them a glance rather than a chore.
+ */
+export const MAX_TAKES = 3;
 
 /**
  * A week, where a text draft gets a fortnight.
