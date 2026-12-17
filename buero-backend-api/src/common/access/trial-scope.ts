@@ -1,4 +1,5 @@
 import { PrismaService } from "../../prisma/prisma.service";
+import { PUBLISHED } from "../content/published";
 
 /**
  * How many modules from the start of a course a trial opens, when the course says nothing.
@@ -45,6 +46,78 @@ export const getTrialModuleIds = async (
     select: { id: true },
   });
   return modules.map((mod) => mod.id);
+};
+
+/**
+ * Everything a trial opens: whole modules, and possibly the first lessons of the next one.
+ *
+ * `moduleIds` are the modules a trial may enter - the free ones and, when the course opens
+ * some lessons beyond them, the module those lessons sit in. `partial` names that module and
+ * the materials of it that are open. A module in `moduleIds` but not `partial` is open in full.
+ *
+ * A lesson is a material with no parent, counted in display order among the published ones;
+ * whatever hangs under it (its practice) opens with it. Drafts never count, so publishing a
+ * lesson earlier in the module moves the boundary - the same positional rule as for modules.
+ */
+export type TrialScope = {
+  moduleIds: string[];
+  partial: { moduleId: string; materialIds: ReadonlySet<string> } | null;
+};
+
+export const getTrialScope = async (
+  prisma: PrismaService,
+  courseId: string,
+): Promise<TrialScope> => {
+  const course = await prisma.course.findUnique({
+    where: { id: courseId },
+    select: { trialModuleCount: true, trialLessonCount: true },
+  });
+  const moduleCount = Math.max(
+    0,
+    course?.trialModuleCount ?? DEFAULT_TRIAL_FREE_MODULES,
+  );
+  const lessonCount = Math.max(0, course?.trialLessonCount ?? 0);
+  if (moduleCount === 0 && lessonCount === 0) return { moduleIds: [], partial: null };
+
+  const modules = await prisma.courseModule.findMany({
+    where: { courseId },
+    orderBy: { orderIndex: "asc" },
+    take: moduleCount + (lessonCount > 0 ? 1 : 0),
+    select: { id: true },
+  });
+  const full = modules.slice(0, moduleCount).map((mod) => mod.id);
+  const next = lessonCount > 0 ? modules[moduleCount] : undefined;
+  if (!next) return { moduleIds: full, partial: null };
+
+  const materials = await prisma.courseMaterial.findMany({
+    where: { moduleId: next.id, ...PUBLISHED },
+    orderBy: { orderIndex: "asc" },
+    select: { id: true, parentMaterialId: true },
+  });
+  const lessons = materials
+    .filter((mat) => mat.parentMaterialId === null)
+    .slice(0, lessonCount)
+    .map((mat) => mat.id);
+  if (lessons.length === 0) return { moduleIds: full, partial: null };
+  const open = new Set(lessons);
+  for (const mat of materials) {
+    if (mat.parentMaterialId !== null && open.has(mat.parentMaterialId)) open.add(mat.id);
+  }
+  return {
+    moduleIds: [...full, next.id],
+    partial: { moduleId: next.id, materialIds: open },
+  };
+};
+
+/** Whether a trial may read this material, given the scope above. */
+export const trialOpensMaterial = (
+  scope: TrialScope,
+  moduleId: string,
+  materialId: string,
+): boolean => {
+  if (!scope.moduleIds.includes(moduleId)) return false;
+  if (scope.partial?.moduleId !== moduleId) return true;
+  return scope.partial.materialIds.has(materialId);
 };
 
 /**

@@ -101,13 +101,40 @@ const isUnlocked = (mat: ApiCourseMaterial): boolean => mat.locked !== true;
  */
 export const scopeToUnlockedModules = (course: ApiCourseWithTree): ApiCourseWithTree => ({
   ...course,
-  modules: (course.modules ?? []).filter((mod) => {
+  modules: (course.modules ?? [])
+    .filter((mod) => {
     /** The server's own answer, for the same reason as in `findLockedModuleIds`. */
     if (typeof mod.locked === 'boolean') return !mod.locked;
     const materials = mod.materials ?? [];
     return materials.length === 0 || materials.some(isUnlocked);
-  }),
+    })
+    /**
+     * A module a trial opens only the start of: its later lessons stay out of what can be
+     * studied, so "next lesson" stops at the last free one instead of opening an empty player.
+     */
+    .map((mod) =>
+      mod.locked === false && (mod.materials ?? []).some((mat) => mat.locked === true)
+        ? { ...mod, materials: (mod.materials ?? []).filter(isUnlocked) }
+        : mod,
+    ),
 });
+
+/**
+ * Lessons the viewer may not open inside a module that is otherwise open to them.
+ *
+ * Only a trial that frees the first lessons of a module produces these: the module is open,
+ * its first lessons carry content, and the rest arrive marked `locked`.
+ */
+export const findLockedMaterialIds = (course: ApiCourseWithTree): Set<string> => {
+  const locked = new Set<string>();
+  for (const mod of course.modules ?? []) {
+    if (mod.locked !== false) continue;
+    for (const mat of mod.materials ?? []) {
+      if (mat.locked === true) locked.add(mat.id);
+    }
+  }
+  return locked;
+};
 
 /** Modules shown in the outline but not openable, so the UI can mark them locked. */
 /**

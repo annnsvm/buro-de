@@ -13,6 +13,7 @@ const base = {
   level: 'A1' as const,
   levelTo: '' as const,
   trialModuleCount: '2',
+  trialLessonCount: '0',
   /**
    * Which half of the catalogue the course is in. A required boolean rather than one of the
    * tags, because as a tag it was undiscoverable in the editor and compared case-sensitively

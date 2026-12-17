@@ -16,6 +16,8 @@ export type CourseLearningSidebarProps = {
   selectedMaterialId: string | null;
   completedMaterialIds?: ReadonlySet<string>;
   lockedModuleIds?: ReadonlySet<string>;
+  /** Lessons past the free start of a module that is otherwise open on a trial. */
+  lockedMaterialIds?: ReadonlySet<string>;
   checkoutCourseId?: string;
   coursePrice?: number | null;
   courseStructureMobileOpen?: boolean;
@@ -29,6 +31,7 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
   selectedMaterialId,
   completedMaterialIds,
   lockedModuleIds,
+  lockedMaterialIds,
   checkoutCourseId,
   coursePrice = null,
   courseStructureMobileOpen,
@@ -51,8 +54,10 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
     handleClose();
   };
 
+  const hasLockedLessons = Boolean(lockedMaterialIds && lockedMaterialIds.size > 0);
   const trialOutline =
-    Boolean(checkoutCourseId) && Boolean(lockedModuleIds && lockedModuleIds.size > 0);
+    Boolean(checkoutCourseId) &&
+    (Boolean(lockedModuleIds && lockedModuleIds.size > 0) || hasLockedLessons);
 
   const sortedModules = useMemo(
     () => [...modules].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)),
@@ -67,8 +72,17 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
    */
   const displayModules = useMemo(() => {
     if (!trialOutline) return modules;
-    return sortedModules.filter((mod) => !lockedModuleIds?.has(mod.id));
-  }, [modules, trialOutline, sortedModules, lockedModuleIds]);
+    return sortedModules
+      .filter((mod) => !lockedModuleIds?.has(mod.id))
+      .map((mod) =>
+        hasLockedLessons
+          ? {
+              ...mod,
+              materials: (mod.materials ?? []).filter((mat) => !lockedMaterialIds?.has(mat.id)),
+            }
+          : mod,
+      );
+  }, [modules, trialOutline, sortedModules, lockedModuleIds, lockedMaterialIds, hasLockedLessons]);
 
   /**
    * Modules are numbered from zero, so a module's index is its number. Taking it from
@@ -76,6 +90,22 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
    * even if the free modules ever stop being a run from the start of the course.
    */
   const nextLockedModulePreview = useMemo(() => {
+    /**
+     * When a module is open only at its start, what lies behind the paywall first is the rest
+     * of that very module, so the teaser names it and counts the lessons still to come.
+     */
+    const partialIndex = sortedModules.findIndex((mod) =>
+      (mod.materials ?? []).some((mat) => lockedMaterialIds?.has(mat.id)),
+    );
+    if (partialIndex >= 0) {
+      const partial = sortedModules[partialIndex];
+      return {
+        number: partialIndex,
+        title: partial.title,
+        materialCount: (partial.materials ?? []).filter((mat) => lockedMaterialIds?.has(mat.id))
+          .length,
+      };
+    }
     const index = sortedModules.findIndex((mod) => lockedModuleIds?.has(mod.id));
     if (index < 0) return null;
     const firstLocked = sortedModules[index];
@@ -84,7 +114,7 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
       title: firstLocked.title,
       materialCount: firstLocked.materials?.length ?? 0,
     };
-  }, [sortedModules, lockedModuleIds]);
+  }, [sortedModules, lockedModuleIds, lockedMaterialIds]);
 
   const structureKey = courseStructureKeyFromModules(displayModules);
 

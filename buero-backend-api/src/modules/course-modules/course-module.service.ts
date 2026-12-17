@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Role, UserCourseAccessType } from "src/generated/prisma/enums";
-import { getTrialModuleIds } from "../../common/access/trial-scope";
+import { getTrialScope } from "../../common/access/trial-scope";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CreateCourseModuleDto } from "./dto/create-course-module.dto";
 import { ReorderCourseStructureDto } from "./dto/reorder-course-structure.dto";
@@ -53,7 +53,8 @@ export class CourseModuleService {
        * modules. Now that a teacher can set the count to 0, skipping would hand the
        * whole course to anyone who registered.
        */
-      const trialModuleIds = await getTrialModuleIds(this.prisma, courseId);
+      /** Includes a module whose first lessons are free: its materials are checked one by one. */
+      const trialModuleIds = (await getTrialScope(this.prisma, courseId)).moduleIds;
       if (!trialModuleIds.includes(moduleId)) {
         throw new ForbiddenException(
           "На пробному періоді доступні лише вступні модулі курсу"
@@ -97,7 +98,7 @@ export class CourseModuleService {
            * Listed unconditionally, including when the list is empty: a course whose
            * trial opens nothing shows no modules to a trial, rather than all of them.
            */
-          const trialModuleIds = await getTrialModuleIds(this.prisma, courseId);
+          const trialModuleIds = (await getTrialScope(this.prisma, courseId)).moduleIds;
           return this.prisma.courseModule.findMany({
             where: { courseId, id: { in: trialModuleIds } },
             orderBy: { orderIndex: "asc" },

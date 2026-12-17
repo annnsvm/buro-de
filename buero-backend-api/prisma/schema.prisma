@@ -335,6 +335,13 @@ model Course {
   /// away. The rule stays positional - the first N modules in display order - so reordering
   /// modules moves the boundary, and 0 means a trial opens nothing at all.
   trialModuleCount     Int      @default(2) @map("trial_module_count")
+  /// How many lessons of the module right after the free ones a trial opens as well.
+  ///
+  /// A whole teaching module can be long enough that a student never gets to the end of the
+  /// free part and never feels the need to buy. This opens only the start of the next module:
+  /// the first N lessons in display order, each with the practice that hangs under it. 0 keeps
+  /// the boundary at whole modules, which is how every course behaved before the column.
+  trialLessonCount     Int      @default(0) @map("trial_lesson_count")
   /// How many times a student may send one writing task to be checked, for the whole time they
   /// have access. Three is the first attempt and two rewrites.
   ///

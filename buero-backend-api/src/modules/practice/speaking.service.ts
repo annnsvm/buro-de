@@ -159,6 +159,7 @@ export class SpeakingService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
     return material;

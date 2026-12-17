@@ -384,6 +384,7 @@ export class WritingService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
     return {
@@ -419,6 +420,7 @@ export class WritingService {
         role,
         element.material.module.courseId,
         element.material.moduleId,
+        element.material.id,
       );
     }
     try {
@@ -453,6 +455,7 @@ export class WritingService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
     const elements = await this.prisma.practiceElement.findMany({

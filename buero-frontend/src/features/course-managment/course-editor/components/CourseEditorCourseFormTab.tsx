@@ -40,6 +40,7 @@ const CourseEditorCourseFormTab: React.FC<CourseEditorCourseFormTabProps> = ({
   watchedDurationManual,
   watchedVideoLessonsCount,
   watchedTrialModuleCount,
+  watchedTrialLessonCount,
   watchedIsIntegration,
   moduleCount,
   coverFile,
@@ -110,11 +111,18 @@ const CourseEditorCourseFormTab: React.FC<CourseEditorCourseFormTabProps> = ({
 
         <CourseTrialSection
           trialModuleCount={watchedTrialModuleCount}
+          trialLessonCount={watchedTrialLessonCount}
           moduleCount={moduleCount}
-          error={errors.trialModuleCount?.message}
+          error={errors.trialModuleCount?.message ?? errors.trialLessonCount?.message}
           disabled={fieldsLocked}
           onChangeTrialModuleCount={(value) =>
             setValue('trialModuleCount', value, {
+              shouldDirty: true,
+              shouldValidate: true,
+            })
+          }
+          onChangeTrialLessonCount={(value) =>
+            setValue('trialLessonCount', value, {
               shouldDirty: true,
               shouldValidate: true,
             })

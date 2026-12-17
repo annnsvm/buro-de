@@ -58,6 +58,7 @@ export class PracticeService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
 

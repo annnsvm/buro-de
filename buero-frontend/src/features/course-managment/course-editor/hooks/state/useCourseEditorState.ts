@@ -45,6 +45,7 @@ export const useCourseEditorState = () => {
       level: '',
       levelTo: '',
       trialModuleCount: '2',
+      trialLessonCount: '0',
       /** A new course is a language course until the switch says otherwise. */
       isIntegration: false,
     },
@@ -56,6 +57,7 @@ export const useCourseEditorState = () => {
   const watchedLevel = watch('level') ?? '';
   const watchedLevelTo = watch('levelTo') ?? '';
   const watchedTrialModuleCount = watch('trialModuleCount') ?? '2';
+  const watchedTrialLessonCount = watch('trialLessonCount') ?? '0';
   const watchedIsIntegration = watch('isIntegration') ?? false;
   const watchedDurationHours = watch('durationHours') ?? '';
   const watchedDurationManual = watch('durationHoursManual') ?? false;
@@ -143,6 +145,7 @@ export const useCourseEditorState = () => {
       level: '',
       levelTo: '',
       trialModuleCount: '2',
+      trialLessonCount: '0',
       /** A new course is a language course until the switch says otherwise. */
       isIntegration: false,
     });
@@ -169,6 +172,7 @@ export const useCourseEditorState = () => {
     watchedLevel,
     watchedLevelTo,
     watchedTrialModuleCount,
+    watchedTrialLessonCount,
     watchedIsIntegration,
     watchedVideoLessonsCount,
     computedDurationMinutes,

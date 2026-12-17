@@ -16,6 +16,7 @@ describe('courseCreatePayload / courseUpdatePayload', () => {
     level: 'B1',
     levelTo: '' as const,
     trialModuleCount: '2',
+    trialLessonCount: '0',
     isIntegration: true,
   });
 
@@ -29,6 +30,7 @@ describe('courseCreatePayload / courseUpdatePayload', () => {
       duration_hours: 2,
       duration_hours_manual: true,
       trial_module_count: 2,
+      trial_lesson_count: 0,
       /**
        * Which half of the catalogue the course is in, sent on create and on update alike.
        * It used to ride on an `Integration` tag, which the editor offered no way to apply
@@ -49,6 +51,7 @@ describe('courseCreatePayload / courseUpdatePayload', () => {
       duration_hours: 2,
       duration_hours_manual: true,
       trial_module_count: 2,
+      trial_lesson_count: 0,
       is_integration: true,
     });
   });
