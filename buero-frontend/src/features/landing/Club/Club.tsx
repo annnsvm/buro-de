@@ -2,7 +2,9 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import { Container, Section, SectionTitle } from '@/components/layout';
-import { WaitlistForm } from '@/features/waitlist';
+import { Icon } from '@/components/ui';
+import { ICON_NAMES } from '@/helpers/iconNames';
+import { WaitlistDialog } from '@/features/waitlist';
 import {
   CLUB_FOUNDER_PRICE_EUR,
   CLUB_FOUNDER_QUARTER_PRICE_EUR,
@@ -13,6 +15,16 @@ import {
 import Reveal from '../shared/Reveal';
 
 const ITEM_KEYS = ['clubItemSpeaking', 'clubItemDaily', 'clubItemTopics', 'clubItemPeople'] as const;
+
+/**
+ * Скільки місяців у квартальному тарифі.
+ *
+ * Перекреслена сума поруч із ціною - це не «стара ціна», якої ніколи не було, а справжня
+ * вартість тих самих трьох місяців для того, хто платить щомісяця. Тому вона й рахується
+ * з помісячної ціни, а не пишеться руками: інакше одного дня ціну змінять в одному місці,
+ * і сайт почне обіцяти економію, якої немає.
+ */
+const MONTHS_IN_QUARTER = 3;
 
 const formatEur = (value: number, locale: string) =>
   new Intl.NumberFormat(locale.startsWith('uk') ? 'uk-UA' : 'en-GB', {
@@ -42,6 +54,14 @@ const Club: React.FC = () => {
           <h3 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
             {t('landing.clubTitle')}
           </h3>
+          <p className="inline-flex items-center gap-2 self-start rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-sm font-semibold text-white/90">
+            <Icon
+              name={ICON_NAMES.TELEGRAM}
+              size={18}
+              className="shrink-0 text-[var(--color-accent-primary)]"
+            />
+            {t('landing.clubBadge')}
+          </p>
           <p className="max-w-[38rem] text-[1.1rem] leading-[1.55] text-white/80">
             {t('landing.clubDescription')}
           </p>
@@ -58,6 +78,9 @@ const Club: React.FC = () => {
               </li>
             ))}
           </ul>
+          <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">
+            {t('landing.clubWhere')}
+          </p>
         </Reveal>
 
         <Reveal delayMs={120}>
@@ -72,6 +95,21 @@ const Club: React.FC = () => {
                     {formatEur(CLUB_FOUNDER_QUARTER_PRICE_EUR, locale)}
                   </span>
                   <span className="text-base text-white/70">{t('landing.clubPerQuarter')}</span>
+                </p>
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+                  <span className="sr-only">{t('landing.clubInsteadOf')}</span>
+                  <s className="text-white/50">
+                    {formatEur(CLUB_FOUNDER_PRICE_EUR * MONTHS_IN_QUARTER, locale)}
+                  </s>
+                  <span className="rounded-full bg-[var(--color-accent-primary)]/20 px-2.5 py-0.5 font-semibold text-[var(--color-accent-primary)]">
+                    {t('landing.clubSaving', {
+                      saving: formatEur(
+                        CLUB_FOUNDER_PRICE_EUR * MONTHS_IN_QUARTER - CLUB_FOUNDER_QUARTER_PRICE_EUR,
+                        locale,
+                      ),
+                    })}
+                  </span>
+                  <span className="text-white/60">{t('landing.clubSavingWhy')}</span>
                 </p>
                 <p className="text-base text-white/80">
                   {t('landing.clubMonthlyOption', {
@@ -92,14 +130,21 @@ const Club: React.FC = () => {
                 {t('landing.clubPricePending')}
               </p>
             )}
-            <WaitlistForm topic="club" source="home-club" tone="dark" />
+            <WaitlistDialog
+              topic="club"
+              source="home-club"
+              label={t('landing.clubNotify')}
+              buttonClassName="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
+              title={t('waitlist.clubTitle')}
+            />
             {CLUB_TELEGRAM_URL ? (
               <a
                 href={CLUB_TELEGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full border border-white/40 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-white/10"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/40 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-white/10"
               >
+                <Icon name={ICON_NAMES.TELEGRAM} size={20} className="shrink-0" />
                 {t('landing.clubTelegram')}
               </a>
             ) : null}

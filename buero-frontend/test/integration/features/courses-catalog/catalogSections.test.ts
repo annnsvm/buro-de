@@ -107,6 +107,8 @@ describe('the ladder of level chips', () => {
     ]);
 
     expect(ladder).toEqual([
+      /** A0 - «з нуля». Рівень є в списку, але чипа не буде, поки немає такого курсу. */
+      { level: 'A0', available: false },
       { level: 'A1', available: true },
       { level: 'A2', available: true },
       { level: 'B1', available: true },

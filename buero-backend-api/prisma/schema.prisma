@@ -23,7 +23,11 @@ enum Language {
   de
 }
 
+/// Рівні, якими підписані курси. A0 - це «з нуля»: людина ще не бачила німецької.
+/// Він стоїть перед A1 навмисно - порядок значень тут і є порядком сходів, за ним
+/// рахується, чи курс A0-A1 потрапляє у фільтр «A1».
 enum Level {
+  A0
   A1
   A2
   B1
@@ -159,7 +163,7 @@ model User {
   /// Коли відписалися. Лишається назавжди, щоб було видно, що згода була і зникла.
   marketingUnsubscribedAt     DateTime? @map("marketing_unsubscribed_at")
 
-  deletedAt DateTime? @map("deleted_at")
+  deletedAt    DateTime? @map("deleted_at")
   /// Адреса, з якою людина жила до видалення акаунта.
   ///
   /// Поле email має @unique, тож просто проставити deletedAt мало: адреса
@@ -167,9 +171,9 @@ model User {
   /// неможливо. Тому при видаленні email перейменовують на технічний, а
   /// справжній лягає сюди. Без цього м'яке видалення вже не м'яке -
   /// відкотити не буде чого.
-  deletedEmail String? @map("deleted_email")
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedEmail String?   @map("deleted_email")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
 
   refreshTokens           RefreshToken[]
   studentProfile          StudentProfile?
@@ -299,6 +303,18 @@ model Course {
   language             Language
   isPublished          Boolean  @default(false) @map("is_published")
   price                Decimal? @db.Decimal(10, 2)
+  /// Ціна за місцем відкриття: скільки платить той, кому місце ще дісталося.
+  ///
+  /// Разом із openingSeats це єдина знижка, яку сайт показує перекресленою ціною. Вона
+  /// мусить бути справжньою: коли місця закінчуються, ціною стає price, і каса бере саме
+  /// те число, яке людина щойно бачила на картці. Null - знижки на цьому курсі немає.
+  openingPrice         Decimal? @map("opening_price") @db.Decimal(10, 2)
+  /// Скільки місць продається за ціною відкриття. Null або 0 - пропозиції немає.
+  ///
+  /// Зайнятим вважається місце, за яке заплатили: доступ, відкритий викладачем руками,
+  /// місця не займає, бо грошей за нього не було, а лічильник на сторінці обіцяє саме
+  /// покупки.
+  openingSeats         Int?     @map("opening_seats")
   /// Whether this is an integration course rather than a language course.
   ///
   /// It is the one thing that decides which half of the catalogue a course appears in, and

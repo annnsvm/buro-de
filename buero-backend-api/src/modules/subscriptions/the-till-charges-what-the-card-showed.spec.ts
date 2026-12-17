@@ -1,0 +1,95 @@
+import { Test } from "@nestjs/testing";
+import { PrismaService } from "src/prisma/prisma.service";
+import { SubscriptionsService } from "./subscriptions.service";
+import { WayForPayService } from "../wayforpay/wayforpay.service";
+import { PaymentFulfillmentService } from "./payment-fulfillment.service";
+
+/**
+ * Ціна з картки і ціна в касі - одне число.
+ *
+ * Перекреслена ціна на сайті - це обіцянка, за яку магазин відповідає. Якщо сторінка
+ * рахує знижку сама, а каса бере price із курсу, то одного дня людина натисне «Купити»
+ * за 49 і побачить у WayForPay 69. Тому обидві читають той самий код, і цей тест стоїть
+ * саме на касі: вона остання, і помилка тут коштує грошей покупця.
+ */
+describe("checkout price", () => {
+  const course = {
+    id: "c1",
+    title: "A1",
+    isPublished: true,
+    price: 69,
+    openingPrice: 49,
+    openingSeats: 50,
+  };
+
+  const build = (seatsTaken: number) => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ id: "u1", email: "a@b.com" }) },
+      course: { findUnique: jest.fn().mockResolvedValue(course) },
+      courseMaterial: { count: jest.fn().mockResolvedValue(5) },
+      userCourseAccess: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(seatsTaken),
+      },
+      payment: {
+        create: jest.fn().mockResolvedValue({ id: "p1" }),
+        delete: jest.fn(),
+      },
+    };
+    const wayForPay = {
+      getDefaultCurrency: jest.fn().mockReturnValue("EUR"),
+      generateOrderReference: jest.fn().mockReturnValue("ref-1"),
+      createPaymentPageUrl: jest.fn().mockResolvedValue("https://pay"),
+      getReturnUrl: jest.fn().mockReturnValue("https://api/return"),
+      getServiceUrl: jest.fn().mockReturnValue("https://api/service"),
+    };
+    return { prisma, wayForPay };
+  };
+
+  const run = async (seatsTaken: number) => {
+    const { prisma, wayForPay } = build(seatsTaken);
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        SubscriptionsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: WayForPayService, useValue: wayForPay },
+        { provide: PaymentFulfillmentService, useValue: {} },
+      ],
+    }).compile();
+
+    const service = moduleRef.get(SubscriptionsService);
+    await service.createCheckoutSession("u1", { course_id: "c1" } as never);
+    return { prisma, wayForPay };
+  };
+
+  it("бере ціну відкриття, поки місця є", async () => {
+    const { prisma, wayForPay } = await run(27);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amount: 49 }) }),
+    );
+    expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 49, productPrice: 49 }),
+    );
+  });
+
+  it("бере звичайну ціну, коли місця скінчилися", async () => {
+    const { prisma, wayForPay } = await run(50);
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amount: 69 }) }),
+    );
+    expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 69 }),
+    );
+  });
+
+  /** Доступ, відкритий викладачем руками, грошей не приніс і місця не займає. */
+  it("рахує місцями лише оплачені доступи", async () => {
+    const { prisma } = await run(0);
+
+    expect(prisma.userCourseAccess.count).toHaveBeenCalledWith({
+      where: { courseId: "c1", accessType: "purchase", grantedByTeacherAt: null },
+    });
+  });
+});

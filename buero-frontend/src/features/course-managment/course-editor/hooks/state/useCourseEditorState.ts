@@ -40,6 +40,9 @@ export const useCourseEditorState = () => {
       language: 'en',
       category: 'language',
       price: '',
+      /** Порожні - знижки немає, і сайт нічого не перекреслює. */
+      openingPrice: '',
+      openingSeats: '',
       durationHours: '',
       durationHoursManual: false,
       level: '',
@@ -53,6 +56,8 @@ export const useCourseEditorState = () => {
   const watchedTitle = watch('title') ?? '';
   const watchedDescription = watch('description') ?? '';
   const watchedPrice = watch('price') ?? '';
+  const watchedOpeningPrice = watch('openingPrice') ?? '';
+  const watchedOpeningSeats = watch('openingSeats') ?? '';
   const watchedLevel = watch('level') ?? '';
   const watchedLevelTo = watch('levelTo') ?? '';
   const watchedTrialModuleCount = watch('trialModuleCount') ?? '2';
@@ -138,6 +143,9 @@ export const useCourseEditorState = () => {
       language: 'en',
       category: 'language',
       price: '',
+      /** Порожні - знижки немає, і сайт нічого не перекреслює. */
+      openingPrice: '',
+      openingSeats: '',
       durationHours: '',
       durationHoursManual: false,
       level: '',
@@ -166,6 +174,8 @@ export const useCourseEditorState = () => {
     watchedTitle,
     watchedDescription,
     watchedPrice,
+    watchedOpeningPrice,
+    watchedOpeningSeats,
     watchedLevel,
     watchedLevelTo,
     watchedTrialModuleCount,

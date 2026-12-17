@@ -17,6 +17,7 @@ import {
   PAYMENT_STATUS,
   PaymentFulfillmentService,
 } from "./payment-fulfillment.service";
+import { PAID_SEAT, priceToCharge } from "src/common/pricing/opening-offer";
 
 /** Довгі User-Agent бувають, але зберігати більше немає сенсу. */
 const USER_AGENT_MAX_LENGTH = 512;
@@ -73,7 +74,15 @@ export class SubscriptionsService {
     }
     // trial (активний або минулий) не блокує купівлю - після оплати доступ стане purchase
 
-    const price = course.price != null ? Number(course.price) : null;
+    /**
+     * Ціна береться тут, у момент створення оплати, і рахується тим самим кодом, що й
+     * ціна на картці. Поки місця за ціною відкриття є, людина платить її; коли вони
+     * скінчилися - звичайну. Інакше сайт показував би одне число, а каса брала інше.
+     */
+    const seatsTaken = await this.prisma.userCourseAccess.count({
+      where: { courseId: dto.course_id, ...PAID_SEAT },
+    });
+    const price = priceToCharge(course, seatsTaken);
     if (price == null || !Number.isFinite(price) || price <= 0) {
       this.logger.warn(`Checkout failed: course ${dto.course_id} has no price`);
       throw new BadRequestException(

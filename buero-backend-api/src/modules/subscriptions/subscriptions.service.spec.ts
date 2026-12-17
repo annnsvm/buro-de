@@ -15,7 +15,7 @@ describe("SubscriptionsService", () => {
     user: { findUnique: jest.Mock };
     course: { findUnique: jest.Mock };
     courseMaterial: { count: jest.Mock };
-    userCourseAccess: { findUnique: jest.Mock; findMany: jest.Mock };
+    userCourseAccess: { findUnique: jest.Mock; findMany: jest.Mock; count: jest.Mock };
     payment: { create: jest.Mock; delete: jest.Mock; findUnique: jest.Mock };
   };
   let wayForPay: {
@@ -65,7 +65,11 @@ describe("SubscriptionsService", () => {
       user: { findUnique: jest.fn() },
       course: { findUnique: jest.fn() },
       courseMaterial: { count: jest.fn() },
-      userCourseAccess: { findUnique: jest.fn(), findMany: jest.fn() },
+      userCourseAccess: {
+        findUnique: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
+      },
       payment: {
         create: jest.fn(),
         delete: jest.fn(),

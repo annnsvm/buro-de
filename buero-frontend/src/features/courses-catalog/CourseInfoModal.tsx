@@ -210,10 +210,17 @@ const CourseInfoModal: React.FC<CourseInfoModalProps> = ({
         .replace(',', '.'),
     ) || 69;
 
-  const totalPrice = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(cleanPrice);
+  const asEuro = (value: number) =>
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' }).format(value);
+
+  /**
+   * Та сама пропозиція, що й на картці, і з того самого джерела.
+   *
+   * Поки її тут не було, людина бачила на картці 49,90 зі знижкою, відкривала картку - і
+   * читала 59,90. Знижка, яка зникає на кроці ближче до оплати, гірша за відсутню.
+   */
+  const openingOffer = course.openingOffer ?? null;
+  const totalPrice = asEuro(openingOffer ? openingOffer.price : cleanPrice);
 
   /**
    * A trial is a standing per-course free tier, so an active trial on another course
@@ -343,9 +350,27 @@ const CourseInfoModal: React.FC<CourseInfoModalProps> = ({
               </>
             ) : (
               <>
-                <p className="text-3xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)] sm:text-4xl">
-                  {totalPrice}
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-3xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)] sm:text-4xl">
+                    {totalPrice}
+                  </span>
+                  {openingOffer ? (
+                    <>
+                      <span className="sr-only">{t('courses.openingInsteadOf')}</span>
+                      <s className="text-xl text-[var(--color-text-secondary)] [text-decoration-color:var(--color-primary)] [text-decoration-thickness:2px]">
+                        {asEuro(openingOffer.fullPrice)}
+                      </s>
+                    </>
+                  ) : null}
                 </p>
+                {openingOffer ? (
+                  <p className="mt-1 text-base font-semibold text-[var(--color-primary)]">
+                    {t('courses.openingSeatsLeft', {
+                      count: openingOffer.seatsLeft,
+                      seats: openingOffer.seats,
+                    })}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-base text-[var(--color-text-secondary)]">{t('courses.modal.priceNote')}</p>
                 <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{t('courses.modal.refundNote')}</p>
               </>

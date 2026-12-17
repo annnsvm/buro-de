@@ -28,7 +28,7 @@ describe("the blocks a practice says it has", () => {
     courseMaterial: { findMany: jest.Mock; groupBy: jest.Mock };
     question: { groupBy: jest.Mock };
     materialAttachment: { findMany: jest.Mock };
-    userCourseAccess: { findUnique: jest.Mock };
+    userCourseAccess: { findUnique: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
     quizAttempt: { findMany: jest.Mock };
   };
 
@@ -48,7 +48,11 @@ describe("the blocks a practice says it has", () => {
       },
       question: { groupBy: jest.fn().mockResolvedValue([]) },
       materialAttachment: { findMany: jest.fn().mockResolvedValue([]) },
-      userCourseAccess: { findUnique: jest.fn().mockResolvedValue(null) },
+      userCourseAccess: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(0),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
       quizAttempt: { findMany: jest.fn().mockResolvedValue([]) },
     };
 

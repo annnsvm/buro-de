@@ -26,6 +26,7 @@ const ICON_NAMES = {
   SCHEDULE: 'icon-schedule',
   SKIP_NEXT: 'icon-skip_next',
   STAR: 'icon-star',
+  TELEGRAM: 'icon-telegram',
   VIDEO_FILE: 'icon-video_file',
   X: 'icon-x',
   X_TWITTER: 'icon-X',

@@ -8,7 +8,7 @@ const isCategory = (v: string): v is CreateCourseFormValues['category'] =>
   v === 'language' || v === 'sociocultural';
 
 const isLevel = (v: string): v is Exclude<CreateCourseFormValues['level'], ''> =>
-  v === 'A1' || v === 'A2' || v === 'B1' || v === 'B2' || v === 'C1';
+  v === 'A0' || v === 'A1' || v === 'A2' || v === 'B1' || v === 'B2' || v === 'C1';
 
 export const mapCourseToForm = (data: ApiCourseTreeResponse): CreateCourseFormValues => {
   const langRaw = String(data.language ?? 'en');
@@ -20,6 +20,8 @@ export const mapCourseToForm = (data: ApiCourseTreeResponse): CreateCourseFormVa
   const durationManualRaw = data.durationHoursManual ?? data.duration_hours_manual;
   const trialRaw = data.trialModuleCount ?? data.trial_module_count;
   const priceNum = data.price;
+  const openingPriceNum = data.openingPrice ?? data.opening_price;
+  const openingSeatsNum = data.openingSeats ?? data.opening_seats;
 
   return {
     title: String(data.title ?? ''),
@@ -29,6 +31,15 @@ export const mapCourseToForm = (data: ApiCourseTreeResponse): CreateCourseFormVa
     price:
       priceNum != null && Number.isFinite(Number(priceNum))
         ? String(priceNum)
+        : '',
+    /** Нуль читається як "немає", бо саме так пропозицію й прибирають. */
+    openingPrice:
+      openingPriceNum != null && Number(openingPriceNum) > 0
+        ? String(openingPriceNum)
+        : '',
+    openingSeats:
+      openingSeatsNum != null && Number(openingSeatsNum) > 0
+        ? String(openingSeatsNum)
         : '',
     durationHours:
       durationRaw != null && Number.isFinite(Number(durationRaw))

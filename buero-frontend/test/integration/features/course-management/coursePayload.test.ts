@@ -26,6 +26,9 @@ describe('courseCreatePayload / courseUpdatePayload', () => {
       language: 'en',
       price: 10,
       level: 'B1',
+      /** Нуль у обох - знижки немає; поля шлються завжди, щоб її можна було прибрати. */
+      opening_price: 0,
+      opening_seats: 0,
       duration_hours: 2,
       duration_hours_manual: true,
       trial_module_count: 2,
@@ -46,6 +49,9 @@ describe('courseCreatePayload / courseUpdatePayload', () => {
       language: 'en',
       price: 10,
       level: 'B1',
+      /** Нуль у обох - знижки немає; поля шлються завжди, щоб її можна було прибрати. */
+      opening_price: 0,
+      opening_seats: 0,
       duration_hours: 2,
       duration_hours_manual: true,
       trial_module_count: 2,

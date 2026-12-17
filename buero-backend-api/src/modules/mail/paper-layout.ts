@@ -20,7 +20,9 @@ export type PaperHero =
   | "reset"
   | "course"
   | "refund"
-  | "thanks";
+  | "thanks"
+  /** «Sag es falsch. Aber sag es.» - для листів про те, щоб заговорити. */
+  | "story";
 
 export const PAPER = {
   coral: "#e76e50",

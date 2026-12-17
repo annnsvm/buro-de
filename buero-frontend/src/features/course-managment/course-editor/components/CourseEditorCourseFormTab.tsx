@@ -3,6 +3,7 @@ import { Container, Section } from '@/components/layout';
 import CourseCoverSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseCoverSection';
 import CourseDetailsSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseDetailsSection';
 import CoursePriceSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CoursePriceSection';
+import CourseOpeningOfferSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseOpeningOfferSection';
 import CourseTrialSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseTrialSection';
 import CourseTrackSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseTrackSection';
 import CourseDurationSection from '@/features/course-managment/components/CourseManagementWorkspace/parts/CourseDurationSection';
@@ -32,6 +33,8 @@ const CourseEditorCourseFormTab: React.FC<CourseEditorCourseFormTabProps> = ({
   watchedLevel,
   watchedLevelTo,
   watchedPrice,
+  watchedOpeningPrice,
+  watchedOpeningSeats,
   priceCurrencySymbol,
   setPriceCurrencySymbol,
   setValue,
@@ -106,6 +109,21 @@ const CourseEditorCourseFormTab: React.FC<CourseEditorCourseFormTabProps> = ({
             setValue('price', value, { shouldDirty: true, shouldValidate: true })
           }
           onChangeCurrencySymbol={setPriceCurrencySymbol}
+        />
+
+        <CourseOpeningOfferSection
+          openingPrice={watchedOpeningPrice}
+          openingSeats={watchedOpeningSeats}
+          currencySymbol={priceCurrencySymbol}
+          priceError={errors.openingPrice?.message}
+          seatsError={errors.openingSeats?.message}
+          disabled={fieldsLocked}
+          onChangeOpeningPrice={(value) =>
+            setValue('openingPrice', value, { shouldDirty: true, shouldValidate: true })
+          }
+          onChangeOpeningSeats={(value) =>
+            setValue('openingSeats', value, { shouldDirty: true, shouldValidate: true })
+          }
         />
 
         <CourseTrialSection

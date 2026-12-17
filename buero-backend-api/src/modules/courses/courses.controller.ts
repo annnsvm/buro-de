@@ -68,7 +68,7 @@ export class CoursesController {
     description:
       "true - тільки інтеграційні курси, false - тільки мовні. Без параметра - усі.",
   })
-  @ApiQuery({ name: "level", required: false, enum: ["A1", "A2", "B1", "B2"] })
+  @ApiQuery({ name: "level", required: false, enum: ["A0", "A1", "A2", "B1", "B2"] })
   @ApiResponse({
     status: 200,
     description:
@@ -102,7 +102,7 @@ export class CoursesController {
     description:
       "true - тільки інтеграційні курси, false - тільки мовні. Без параметра - усі.",
   })
-  @ApiQuery({ name: "level", required: false, enum: ["A1", "A2", "B1", "B2"] })
+  @ApiQuery({ name: "level", required: false, enum: ["A0", "A1", "A2", "B1", "B2"] })
   @ApiQuery({
     name: "publication_status",
     required: false,

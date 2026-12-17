@@ -34,11 +34,26 @@ import { UpdateCourseDto } from "./dto/update-course.dto";
 import { ReorderCoursesDto } from "./dto/reorder-courses.dto";
 import { UserService } from "../user/user.service";
 import { PaymentFulfillmentService } from "../subscriptions/payment-fulfillment.service";
+import {
+  openingOffer,
+  PAID_SEAT,
+  type CoursePricing,
+} from "src/common/pricing/opening-offer";
 
 type LessonCountRow = {
   course_id: string;
   lessons: number;
   videos: number;
+};
+
+/** Prisma віддає Decimal, JSON мусить віддати число. */
+const decimalToNumber = (value: unknown): number | null => {
+  if (value == null) return null;
+  const parsed =
+    typeof value === "number"
+      ? value
+      : Number((value as { toString: () => string }).toString());
+  return Number.isFinite(parsed) ? parsed : null;
 };
 
 const LIST_FRESH_MS = 30_000;
@@ -267,7 +282,13 @@ export class CourseService {
         isTeacher,
         gate,
       );
-      const serialized = this.serializeCourse(scoped);
+      const seatsTaken = await this.prisma.userCourseAccess.count({
+        where: { courseId: id, ...PAID_SEAT },
+      });
+      const serialized = this.withOpeningOffer(
+        this.serializeCourse(scoped),
+        seatsTaken,
+      );
 
       if (!access) return serialized as any;
 
@@ -456,6 +477,12 @@ export class CourseService {
           isPublished: dto.is_published ?? false,
           orderIndex: nextOrderIndex,
           ...(dto.price !== undefined && { price: dto.price }),
+        ...(dto.opening_price !== undefined && {
+          openingPrice: dto.opening_price,
+        }),
+        ...(dto.opening_seats !== undefined && {
+          openingSeats: dto.opening_seats,
+        }),
           isIntegration: dto.is_integration ?? false,
           ...(dto.level !== undefined && { level: dto.level }),
           ...(dto.level_to !== undefined && { levelTo: dto.level_to }),
@@ -545,6 +572,12 @@ export class CourseService {
           isPublished: dto.is_published,
         }),
         ...(dto.price !== undefined && { price: dto.price }),
+        ...(dto.opening_price !== undefined && {
+          openingPrice: dto.opening_price,
+        }),
+        ...(dto.opening_seats !== undefined && {
+          openingSeats: dto.opening_seats,
+        }),
         ...(dto.is_integration !== undefined && {
           isIntegration: dto.is_integration,
         }),
@@ -730,8 +763,12 @@ export class CourseService {
           }),
           this.countLessonsByCourseIds(),
         ]);
+      const seatsTaken = await this.seatsTakenByCourse(courses.map((c) => c.id));
       const list: CourseListItem[] = courses.map((c) => ({
-        ...this.serializeCourse(c as Record<string, unknown>),
+        ...this.withOpeningOffer(
+          this.serializeCourse(c as Record<string, unknown>),
+          seatsTaken.get(c.id) ?? 0,
+        ),
         videoLessonCount: videoByCourse.get(c.id) ?? 0,
         lessonsCount: lessonsByCourse.get(c.id) ?? 0,
         avgVideoLessonMinutes: null,
@@ -919,6 +956,7 @@ export class CourseService {
     return {
       ...this.stripAttachmentStorageKeys(rest as Record<string, unknown>),
       price: priceAsNumber,
+      openingPrice: decimalToNumber(course.openingPrice),
       image_url: imageUrl ?? null,
     } as unknown as T;
   }
@@ -951,6 +989,50 @@ export class CourseService {
         };
       }),
     };
+  }
+
+  /**
+   * Скільки місць за ціною відкриття вже зайнято, по курсах.
+   *
+   * Один запит на весь каталог, а не по запиту на картку. Рахуються тільки оплачені
+   * доступи: той, кому викладачка відкрила курс руками, грошей не платив, і забирати
+   * через нього місце в покупця було б неправдою просто в числі на сторінці.
+   */
+  private async seatsTakenByCourse(
+    courseIds: string[],
+  ): Promise<Map<string, number>> {
+    if (courseIds.length === 0) return new Map();
+    const rows = await this.prisma.userCourseAccess.groupBy({
+      by: ["courseId"],
+      where: { courseId: { in: courseIds }, ...PAID_SEAT },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.courseId, row._count._all]));
+  }
+
+  /**
+   * Пропозиція відкриття в тому вигляді, у якому її читає картка.
+   *
+   * Одне поле, яке або є, або його немає: намалювати перекреслену ціну з чогось іншого
+   * сторінка не може, і це навмисно. Знижка, якої сервер не підтвердив, не повинна мати
+   * жодного способу з'явитися на екрані.
+   */
+  private withOpeningOffer<T extends Record<string, unknown>>(
+    course: T,
+    seatsTaken: number,
+  ): T {
+    const offer = openingOffer(course as unknown as CoursePricing, seatsTaken);
+    return {
+      ...course,
+      opening_offer: offer
+        ? {
+            price: offer.price,
+            full_price: offer.fullPrice,
+            seats: offer.seats,
+            seats_left: offer.seatsLeft,
+          }
+        : null,
+    } as unknown as T;
   }
 
   private mapPrismaError(error: unknown): never {

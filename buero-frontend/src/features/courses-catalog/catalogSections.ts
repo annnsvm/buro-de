@@ -77,7 +77,7 @@ export const levelRangeLabel = (course: CourseCardProps): string => {
  * never empties the page. A course that spans a range contributes every level in it: an
  * integration course from A2 to B1 belongs under both.
  */
-export const CEFR_ORDER = ['A1', 'A2', 'B1', 'B2', 'C1'] as const;
+export const CEFR_ORDER = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'] as const;
 
 /**
  * Whether a course covers a level, range included.
