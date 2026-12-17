@@ -226,7 +226,14 @@ const ImportQuestionsModal: React.FC<ImportQuestionsModalProps> = ({
               <button
                 type="button"
                 onClick={() => void run(false)}
-                disabled={!preview || busy || preview.totalQuestions === 0}
+                /**
+                 * Enabled when the file brings anything a student will touch - questions, or the
+                 * elements of a lesson's practice. Tied to the question count alone, it refused a
+                 * file of nothing but spoken tasks: a preview that listed what would be written,
+                 * above a button that would not write it. The server already drops a lesson that
+                 * has neither, so an empty list of targets is the whole of "nothing to import".
+                 */
+                disabled={!preview || busy || preview.targets.length === 0}
                 className="flex-1 rounded-full bg-[var(--color-primary)] px-6 py-3 text-sm font-medium text-white disabled:opacity-50"
               >
                 {busy ? 'Імпортуємо…' : 'Імпортувати'}
