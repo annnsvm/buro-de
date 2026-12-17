@@ -18,7 +18,7 @@ import QuestionCard from './ui/QuestionCard';
 import Segments from './ui/Segments';
 import { PRIMARY_BUTTON } from './ui/buttons';
 import { asClock } from './useRecorder';
-import { MIN_SECONDS, useVoiceRecorder } from './useVoiceRecorder';
+import { MAX_SECONDS, MIN_SECONDS, useVoiceRecorder } from './useVoiceRecorder';
 import { blobOf, MAX_TAKES, taskKeyFor, type VoiceTake } from './voiceDraftStore';
 
 export type PracticeVoiceTasksProps = {
@@ -179,7 +179,17 @@ const VoiceTaskCard: React.FC<{
         await onChecked();
       }
     } catch (err: unknown) {
-      setError(getErrorMessage(err, t('practice.voice.sendFailed')));
+      /**
+       * A refusal by size comes from multer, in English, and is the one server message a student
+       * can act on. The recorder stops itself well before the ceiling, so reaching it means a
+       * browser that ignored the bitrate hint - said in Ukrainian, with the length to aim for.
+       */
+      const status = (err as { response?: { status?: number } } | null)?.response?.status;
+      setError(
+        status === 413
+          ? t('practice.voice.tooLarge', { time: asClock(MAX_SECONDS) })
+          : getErrorMessage(err, t('practice.voice.sendFailed')),
+      );
     } finally {
       setSending(false);
     }
@@ -270,6 +280,10 @@ const VoiceTaskCard: React.FC<{
               >
                 {asClock(recorder.seconds)}
               </span>
+              {/* The ceiling, stated while it still matters: the recording stops itself there. */}
+              <span className="text-xs text-[var(--color-lesson-muted)] tabular-nums">
+                {t('practice.voice.limit', { time: asClock(MAX_SECONDS) })}
+              </span>
             </>
           ) : (
             <button
@@ -290,6 +304,16 @@ const VoiceTaskCard: React.FC<{
       {recorder.state === 'denied' ? (
         <p className="mt-4 text-sm text-[var(--color-lesson-body)]">
           {t('practice.speaking.denied')}
+        </p>
+      ) : null}
+
+      {/**
+       * Said only when it happened, and not as a failure: the take is kept and can be sent. A
+       * student whose recording ended on its own is owed the reason in the same breath.
+       */}
+      {recorder.capped && recorder.state !== 'recording' ? (
+        <p className="mt-3 text-sm text-[var(--color-lesson-body)]">
+          {t('practice.voice.capped', { time: asClock(MAX_SECONDS) })}
         </p>
       ) : null}
 

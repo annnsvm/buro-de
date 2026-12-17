@@ -33,6 +33,39 @@ import type { RecorderState } from './useRecorder';
  */
 export const MIN_SECONDS = 3;
 
+/**
+ * The recording stops itself here.
+ *
+ * The server refuses anything over `VOICE_MAX_BYTES` (1.5 MB), and that refusal arrives from
+ * multer in English, after the whole file has been uploaded - on mobile data, after a long wait,
+ * for an answer the student cannot get back. So the browser stops first, at a length it picks
+ * itself, and says why.
+ *
+ * Three minutes is well inside the ceiling at the bitrate below: 32 kbit/s for 180 s is about
+ * 720 KB, under half of it, so even a browser that ignores the bitrate hint and doubles the rate
+ * still lands short of a refusal.
+ */
+export const MAX_SECONDS = 180;
+
+/**
+ * Pinned, because the default is not predictable and the ceiling is in bytes.
+ *
+ * Left to itself Chrome encodes audio at around 128 kbit/s, which fills 1.5 MB in roughly a
+ * minute and a half - so an unpinned recorder would cut a two-minute answer short on the server
+ * while the clock on screen said nothing was wrong. At 32 kbit/s Opus speech is clean, and it is
+ * a transcript the recording is spent on, not a listening copy.
+ */
+const AUDIO_BITS_PER_SECOND = 32_000;
+
+/** A browser that will not take the bitrate hint records at its own rate rather than not at all. */
+const openRecorder = (stream: MediaStream): MediaRecorder => {
+  try {
+    return new MediaRecorder(stream, { audioBitsPerSecond: AUDIO_BITS_PER_SECOND });
+  } catch {
+    return new MediaRecorder(stream);
+  }
+};
+
 /** Below this share of audible ticks a take is marked, never refused. */
 export const QUIET_SHARE = 0.15;
 
@@ -52,6 +85,8 @@ export type VoiceRecorder = {
   state: RecorderState;
   /** Seconds elapsed while recording - the only sign that anything is happening. */
   seconds: number;
+  /** True when the last take ended because it hit `MAX_SECONDS`, not because the student stopped it. */
+  capped: boolean;
   /** Oldest first, the order they were recorded in. */
   takes: VoiceTake[];
   /** Whether these survive a reload, so the screen can say which in one line. */
@@ -136,6 +171,7 @@ export const useVoiceRecorder = (
   const { factory } = options;
   const [state, setState] = useState<RecorderState>(() => (supported() ? 'idle' : 'unsupported'));
   const [seconds, setSeconds] = useState(0);
+  const [capped, setCapped] = useState(false);
   const [takes, setTakes] = useState<VoiceTake[]>([]);
   const [mode, setMode] = useState<DraftMode>('persisted');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -226,7 +262,7 @@ export const useVoiceRecorder = (
     if (state === 'unsupported') return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const media = new MediaRecorder(stream);
+      const media = openRecorder(stream);
       chunks.current = [];
       ticks.current = { total: 0, voiced: 0 };
       analyser.current = openAnalyser(stream);
@@ -244,7 +280,15 @@ export const useVoiceRecorder = (
             taskKey,
             audio,
             mimeType,
-            seconds: Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
+            /**
+             * Capped at the same ceiling the clock is. A tab that was asleep can report more
+             * wall-clock time than the recorder ever encoded, and a take must never claim to be
+             * longer than the recording it holds.
+             */
+            seconds: Math.min(
+              MAX_SECONDS,
+              Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
+            ),
             bytes: blob.size,
             /**
              * One when there was nothing to measure with. The share is a hint to the student, and
@@ -261,10 +305,18 @@ export const useVoiceRecorder = (
       recorder.current = media;
       startedAt.current = Date.now();
       setSeconds(0);
+      setCapped(false);
       media.start();
       setState('recording');
       tick.current = window.setInterval(() => {
-        setSeconds(Math.round((Date.now() - startedAt.current) / 1000));
+        const elapsed = Math.round((Date.now() - startedAt.current) / 1000);
+        setSeconds(Math.min(MAX_SECONDS, elapsed));
+        if (elapsed >= MAX_SECONDS && recorder.current?.state === 'recording') {
+          setCapped(true);
+          /** `onstop` keeps the take and releases the microphone, exactly as a manual stop does. */
+          recorder.current.stop();
+          return;
+        }
         if (!analyser.current) return;
         ticks.current.total += 1;
         if (analyser.current.read()) ticks.current.voiced += 1;
@@ -314,6 +366,7 @@ export const useVoiceRecorder = (
   return {
     state,
     seconds,
+    capped,
     takes,
     mode,
     selectedId,
