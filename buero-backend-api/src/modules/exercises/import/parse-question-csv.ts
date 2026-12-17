@@ -95,6 +95,32 @@ export const parseWritingMaterial = (
 };
 
 /**
+ * What a spoken row keeps in `Матеріал`: who answers, then a note for the checker.
+ *
+ * The persona is read off a line of its own rather than parsed out of the note, because the note
+ * is the author's free prose and digging a name out of it would break the first time she wrote a
+ * sentence that happened to start the same way.
+ *
+ * A row with no persona line keeps the whole column as the note, so a file written before this
+ * convention existed still imports and simply gets a neutral colleague to answer.
+ */
+const VOICE_PERSONA = /^[ \t]*персонаж\s*:?\s*(.+)$/im;
+
+export const parseVoiceMaterial = (
+  raw: string,
+): { voicePersona: string | null; checkerNote: string | null } => {
+  const text = raw.replace(/\r\n/g, '\n');
+  const line = VOICE_PERSONA.exec(text);
+
+  if (!line) {
+    return { voicePersona: null, checkerNote: text.trim() || null };
+  }
+
+  const note = (text.slice(0, line.index) + text.slice(line.index + line[0].length)).trim();
+  return { voicePersona: line[1].trim() || null, checkerNote: note || null };
+};
+
+/**
  * The rubric, read off the lines that are numbered.
  *
  * The column is not a bare list: it opens with a heading (`Критерії (5 балів):`) and closes with
@@ -180,6 +206,14 @@ export type ParsedElement = {
    * it was promised and the editor says which recordings are still missing.
    */
   audioFileName: string | null;
+  /**
+   * Who answers a spoken task, from `Персонаж:` on the first line of `Матеріал`.
+   *
+   * The reply has to be in character - "Frau Berg, керівниця відділу" answers differently from a
+   * shop assistant - and a null means a neutral colleague, which is a fine answer for a task
+   * whose author did not care who was speaking.
+   */
+  voicePersona: string | null;
 };
 
 export type ParsedQuestion = {
@@ -465,11 +499,16 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
             ? PracticeElementKind.rec
             : typeLabel === 'WRITE'
               ? PracticeElementKind.write
-              : null;
+              : typeLabel === 'VOICE'
+                ? PracticeElementKind.voice
+                : null;
 
     if (elementKind) {
       const explanation = cell(explanationIdx);
       const writing = elementKind === PracticeElementKind.write;
+      const voiced = elementKind === PracticeElementKind.voice;
+      /** Both are judged against the author's criteria, so both read the rubric column. */
+      const graded = writing || voiced;
       /**
        * A letter's rubric: one criterion per line of `Пояснення`, in the author's order.
        *
@@ -477,7 +516,7 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
        * there are only four answer columns. The file already carries multi-line fields, so
        * this is a shape the author is writing anyway.
        */
-      const criteria = writing ? parseCriteria(explanation) : [];
+      const criteria = graded ? parseCriteria(explanation) : [];
       /**
        * The least number of sentences and the note for the checker. There is no upper bound: the
        * author's rubric states the range in its own words ("4-6 речень") and the checker judges
@@ -487,6 +526,13 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
         ? parseWritingMaterial(material)
         : { minSentences: null, checkerNote: null };
       const range = writing ? parseSentenceRange(material) : null;
+      /**
+       * A spoken task has no sentence count: how long an answer should be is said in the
+       * criteria, and nothing here is counted. What the column carries instead is the persona.
+       */
+      const voiceMaterial = voiced
+        ? parseVoiceMaterial(material)
+        : { voicePersona: null, checkerNote: null };
 
       /** Each kind has what it cannot do without, and a missing one is reported, not guessed. */
       const missing =
@@ -517,15 +563,43 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
                       '"Матеріал" column'
                     : writing && !correct
                       ? 'WRITE row has no model answer in the "Правильна відповідь" column'
-                      : null;
+                      : /**
+                         * The same two bounds as a letter: a spoken answer with no rubric would
+                         * be judged against the checker's own taste.
+                         */
+                        voiced && criteria.length < 2
+                        ? 'VOICE row needs at least two criteria, one per line of the ' +
+                          '"Пояснення" column'
+                        : voiced && criteria.length > 10
+                          ? `VOICE row has ${criteria.length} criteria in the "Пояснення" ` +
+                            'column (at most 10)'
+                          : /**
+                             * Required, and not for the same reason as a letter's. When the
+                             * monthly breaker trips, a spoken task degrades to a self-check
+                             * against this answer. Without one there would be nothing to
+                             * degrade to and the task would simply break.
+                             */
+                            voiced && !correct
+                            ? 'VOICE row has no model answer in the ' +
+                              '"Правильна відповідь" column'
+                            : /**
+                               * A blank `Блок` means Grammatik, which for a spoken task is
+                               * quietly wrong rather than loudly: the task would import and
+                               * then sit in the wrong part of the practice, where nothing
+                               * renders it.
+                               */
+                              voiced && block !== PracticeBlock.sprechen
+                              ? 'VOICE row must sit in the Sprechen block, and the "Блок" ' +
+                                'column says otherwise'
+                              : null;
       if (missing) {
         problems.push({ row: rowNumber, id, message: missing });
         return;
       }
 
       seenIds.add(id);
-      /** The two kinds that are a prompt rather than something to read or play. */
-      const spoken = elementKind === PracticeElementKind.rec || writing;
+      /** The kinds that are a prompt rather than something to read or play. */
+      const spoken = elementKind === PracticeElementKind.rec || writing || voiced;
 
       const element: ParsedElement = {
         id,
@@ -561,7 +635,9 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
         /** Only the older range spelling gives one; otherwise the rubric and the checker decide. */
         maxSentences: range?.max ?? null,
         /** For the checker only. It must never be sent to a student. */
-        checkerNote: writingMaterial.checkerNote,
+        checkerNote: voiced ? voiceMaterial.checkerNote : writingMaterial.checkerNote,
+        /** Who answers the student back. Only a spoken task has one. */
+        voicePersona: voiceMaterial.voicePersona,
         audioFileName:
           elementKind === PracticeElementKind.audio ? material || null : null,
       };
@@ -577,7 +653,7 @@ export const parseQuestionCsv = (input: string): ParsedCsv => {
         id,
         message:
           `unknown type "${cell(typeIdx)}" ` +
-          `(expected ONE, GAP, TEXT, ORDER, READ, AUDIO, REC or WRITE)`,
+          `(expected ONE, GAP, TEXT, ORDER, READ, AUDIO, REC, WRITE or VOICE)`,
       });
       return;
     }

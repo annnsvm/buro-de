@@ -38,6 +38,7 @@ describe("the two blocks that do not count", () => {
     questionAttempt: { findMany: jest.Mock };
     writingSubmission: { findMany: jest.Mock };
     speakingRecording: { findMany: jest.Mock };
+    voiceSubmission: { findMany: jest.Mock };
   };
 
   const overview = () => service.getOverview(MATERIAL, "user-1", Role.student);
@@ -75,6 +76,7 @@ describe("the two blocks that do not count", () => {
       questionAttempt: { findMany: jest.fn().mockResolvedValue([]) },
       writingSubmission: { findMany: jest.fn().mockResolvedValue([]) },
       speakingRecording: { findMany: jest.fn().mockResolvedValue([]) },
+      voiceSubmission: { findMany: jest.fn().mockResolvedValue([]) },
     };
 
     const module: TestingModule = await Test.createTestingModule({

@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  fetchSpeakingTasks,
-  uploadSpeakingRecording,
-  type SpeakingTask,
-} from '@/api/speakingApi';
+import { fetchSpeakingTasks, uploadSpeakingRecording, type SpeakingTask } from '@/api/speakingApi';
 import { getErrorMessage } from '@/helpers/getErrorMessage';
 import BlockHeader from './ui/BlockHeader';
+import PracticeVoiceTasks from './PracticeVoiceTasks';
 import Folder from './ui/Folder';
 import QuestionCard from './ui/QuestionCard';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from './ui/buttons';
@@ -36,6 +33,14 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
   const [tasks, setTasks] = useState<SpeakingTask[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * How many tasks in this block are checked, reported by the list below.
+   *
+   * The header and the intro both say nothing here is graded. That was true of every spoken task
+   * until now, and it stops being true the moment one of them is checked - so both wait for this
+   * number rather than claiming it.
+   */
+  const [checked, setChecked] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,11 +61,7 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
   /** One task's saved answer replaces its own row; the others are left as they are. */
   const replace = useCallback((saved: SpeakingTask) => {
     setTasks((prev) =>
-      prev
-        ? prev.map((task) =>
-            task.element_id === saved.element_id ? saved : task,
-          )
-        : prev,
+      prev ? prev.map((task) => (task.element_id === saved.element_id ? saved : task)) : prev,
     );
   }, []);
 
@@ -87,6 +88,22 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
     );
   }
 
+  /**
+   * Which promise the block opens with - three cases, and they are three different promises
+   * rather than three wordings of one.
+   *
+   * Only recorded tasks: your recording is kept, and you mark yourself. Only checked ones: the
+   * recording is deleted the moment the words are out of it. Both: the student has to be told
+   * which tasks are which, and that is the only case where the checked tasks draw a heading of
+   * their own further down.
+   */
+  const intro =
+    checked === 0
+      ? t('practice.speaking.intro')
+      : tasks.length === 0
+        ? t('practice.voice.intro')
+        : t('practice.speaking.introMixed');
+
   return (
     <section>
       {/**
@@ -97,12 +114,17 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
       <BlockHeader
         block="sprechen"
         title={t('practice.blocks.sprechen.title')}
-        badges={[t('practice.optional'), t('practice.speaking.noScore')]}
+        badges={
+          checked > 0
+            ? [t('practice.optional')]
+            : [t('practice.optional'), t('practice.speaking.noScore')]
+        }
         onBack={onBack}
-        intro={t('practice.speaking.intro')}
+        intro={intro}
       />
 
-      {tasks.length === 0 ? (
+      {/** Said only when the block really is empty - a checked task below is still a task. */}
+      {tasks.length === 0 && checked === 0 ? (
         <p className="mt-8 text-sm text-[var(--color-lesson-muted)]">
           {t('practice.speaking.empty')}
         </p>
@@ -115,6 +137,18 @@ const PracticeSpeakingBlock: React.FC<PracticeSpeakingBlockProps> = ({
           </li>
         ))}
       </ol>
+
+      {/**
+       * The checked tasks, inside this block rather than beside it. Two blocks would draw two
+       * headers and two ways back, and would separate the two promises about recordings that a
+       * student has to read together.
+       */}
+      <PracticeVoiceTasks
+        courseMaterialId={courseMaterialId}
+        startAt={tasks.length + 1}
+        alone={tasks.length === 0}
+        onCount={setChecked}
+      />
     </section>
   );
 };
@@ -137,11 +171,7 @@ const SpeakingTaskCard: React.FC<{
     setError(null);
     try {
       onSaved(
-        await uploadSpeakingRecording(
-          task.element_id,
-          recorder.take.blob,
-          recorder.take.seconds,
-        ),
+        await uploadSpeakingRecording(task.element_id, recorder.take.blob, recorder.take.seconds),
       );
       recorder.discard();
     } catch (err: unknown) {
@@ -182,11 +212,7 @@ const SpeakingTaskCard: React.FC<{
               </span>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => void recorder.start()}
-              className={PRIMARY_BUTTON}
-            >
+            <button type="button" onClick={() => void recorder.start()} className={PRIMARY_BUTTON}>
               <span className="size-2.5 rounded-full bg-current" aria-hidden />
               {recorder.take || task.recording
                 ? t('practice.speaking.again')
@@ -212,11 +238,7 @@ const SpeakingTaskCard: React.FC<{
            * native control already does well - and it brings its own seeking and volume. The
            * one worth rebuilding was the listening task's, where the speed switch earns it.
            */}
-          <audio
-            src={recorder.take.url}
-            controls
-            className="mt-2.5 w-full rounded-full"
-          />
+          <audio src={recorder.take.url} controls className="mt-2.5 w-full rounded-full" />
           <div className="mt-3 flex flex-wrap gap-2.5">
             <button
               type="button"
@@ -224,9 +246,7 @@ const SpeakingTaskCard: React.FC<{
               disabled={sending}
               className={`${PRIMARY_BUTTON} disabled:opacity-50`}
             >
-              {sending
-                ? t('practice.speaking.saving')
-                : t('practice.speaking.save')}
+              {sending ? t('practice.speaking.saving') : t('practice.speaking.save')}
             </button>
             <button
               type="button"
@@ -258,11 +278,7 @@ const SpeakingTaskCard: React.FC<{
           <p className="font-[family-name:var(--font-heading)] text-xs font-semibold text-[var(--color-lesson-muted)] sm:text-[13px]">
             {t('practice.speaking.saved')}
           </p>
-          <audio
-            src={task.recording.audio_url}
-            controls
-            className="mt-2.5 w-full rounded-full"
-          />
+          <audio src={task.recording.audio_url} controls className="mt-2.5 w-full rounded-full" />
         </div>
       ) : null}
 
