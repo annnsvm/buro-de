@@ -279,15 +279,25 @@ export class VoiceService {
       };
     }
 
+    /**
+     * What the student said, out of what the provider wrote down.
+     *
+     * Worked out once and used everywhere after this line - stored, screened, counted, marked and
+     * handed back - so that the text the student reads is the same text the checker read. The
+     * provider's labels and every `äh` come out of it here: nobody says a hesitation on purpose,
+     * and marking one, counting one towards the barrier or showing one back would each be the
+     * same mistake made in a different place.
+     */
+    const said = spokenText(heard.text);
+
     /** Recorded before anything else is decided: it was billed either way. */
     const spent = {
-      transcript: heard.text,
+      transcript: said,
       audioSeconds: heard.seconds,
       sttProvider: heard.provider,
       sttModel: heard.model,
     };
 
-    /** The provider's own labels for what it heard around the speech do not count as words. */
     const wordCount = countSpokenWords(heard.text);
     const refusal = this.screenTranscript(heard, wordCount);
     if (refusal) {
@@ -315,7 +325,7 @@ export class VoiceService {
           sampleAnswer: source.task.sampleAnswer,
           persona: source.task.persona ?? null,
         },
-        heard.text,
+        said,
         this.client,
       );
     } catch (error: unknown) {
@@ -388,7 +398,7 @@ export class VoiceService {
       score: result.score,
       max_score: result.maxScore,
       assessment: result.marked,
-      transcript: heard.text,
+      transcript: said,
       reply: {
         text: result.marked.reply,
         /** Inline and stored nowhere: see the module's note on what is kept. */

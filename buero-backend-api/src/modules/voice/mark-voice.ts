@@ -5,6 +5,7 @@ import {
   buildHeardBlock,
   buildSpokenSchema,
   buildSpokenTaskBlock,
+  MAX_CORRECTIONS,
   SPRECHEN_SYSTEM_PROMPT,
   type MarkedSpeaking,
 } from './sprechen-rubric';
@@ -34,7 +35,7 @@ const MODEL = process.env.LLM_VOICE_MODEL ?? 'claude-opus-5-5';
 /**
  * A little more than a letter gets, for the one field a letter does not have.
  *
- * Five short verdicts, two corrections, two sentences, and the character's own line in German.
+ * Five short verdicts, three corrections, two sentences, and the character's own line in German.
  */
 const answerTokens = Number(process.env.LLM_VOICE_MAX_OUTPUT_TOKENS ?? 600);
 
@@ -87,11 +88,12 @@ export class UnreadableSpokenMarkingError extends Error {}
  *
  * A criterion that was awarded carries no comment: a sentence explaining a point the student
  * already has is noise. Corrections are capped again here, because a schema maximum is a promise
- * the model can still break by one.
+ * the model can still break by one - against the rubric's own number, so that raising it raises
+ * both at once.
  */
 const trim = (marked: MarkedSpeaking): MarkedSpeaking => ({
   criteria: marked.criteria.map((mark) => (mark.point === 1 ? { ...mark, comment: '' } : mark)),
-  corrections: marked.corrections.slice(0, 2),
+  corrections: marked.corrections.slice(0, MAX_CORRECTIONS),
   reply: marked.reply,
   praise: marked.praise,
   summary: marked.summary,

@@ -8,9 +8,10 @@ import { countSpokenWords, spokenText } from './transcript-words';
  * second of noise with nobody speaking, came back as `[laughs]` - a label, in the same `text`
  * field a real answer arrives in, with its own entry in `words` typed `audio_event`.
  *
- * So eight labels read as eight words and passed a barrier built to stop exactly that. The fix is
- * narrow on purpose: the labels are dropped for counting only, and what gets stored and shown to
- * the student is still the provider's own text.
+ * So eight labels read as eight words and passed a barrier built to stop exactly that. The labels
+ * come out of the transcript before anything looks at it - the count, the screening, the checker
+ * and the student all read the same cleaned text. Hesitation comes out in the same pass, and has
+ * a file of its own next door.
  */
 
 describe('counting what was said', () => {
