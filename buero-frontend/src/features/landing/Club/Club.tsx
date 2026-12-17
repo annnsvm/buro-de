@@ -12,6 +12,20 @@ import {
 } from '@/helpers/clubLinks';
 import Reveal from '../shared/Reveal';
 
+/**
+ * Логотип Telegram (Simple Icons, CC0). Клуб живе в Telegram, і людина має впізнати це
+ * одним поглядом, ще до того як прочитає текст.
+ */
+const TelegramLogo: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden focusable="false">
+    <circle cx="12" cy="12" r="12" fill="#229ED9" />
+    <path
+      fill="#fff"
+      d="M5.43 11.87c3.5-1.52 5.83-2.53 7-3.01 3.33-1.39 4.02-1.63 4.47-1.64.1 0 .32.02.47.14.12.1.15.23.17.33.02.09.04.3.02.47-.18 1.9-.96 6.5-1.36 8.63-.17.9-.5 1.2-.82 1.23-.7.06-1.22-.46-1.9-.9-1.06-.7-1.65-1.13-2.68-1.8-1.18-.78-.42-1.21.26-1.91.18-.18 3.25-2.98 3.31-3.23 0-.03.01-.15-.06-.21-.07-.06-.17-.04-.25-.02-.1.02-1.79 1.14-5.06 3.35-.48.33-.91.49-1.3.48-.43-.01-1.25-.24-1.87-.44-.75-.24-1.35-.37-1.3-.79.03-.22.33-.44.9-.66z"
+    />
+  </svg>
+);
+
 const ITEM_KEYS = ['clubItemSpeaking', 'clubItemDaily', 'clubItemTopics', 'clubItemPeople'] as const;
 
 const formatEur = (value: number, locale: string) =>
@@ -62,9 +76,15 @@ const Club: React.FC = () => {
 
         <Reveal delayMs={120}>
           <div className="flex flex-col gap-5 rounded-[28px] border border-white/15 bg-white/[0.06] p-6 sm:p-8">
-            <p className="text-xs font-bold tracking-[0.14em] text-white/60 uppercase">
-              {t('landing.clubStart')}
-            </p>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-bold tracking-[0.14em] text-white/60 uppercase">
+                {t('landing.clubStart')}
+              </p>
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#229ED9]/15 py-1.5 pr-3 pl-1.5 text-sm font-semibold text-white">
+                <TelegramLogo className="h-6 w-6" />
+                Telegram
+              </span>
+            </div>
             {CLUB_FOUNDER_QUARTER_PRICE_EUR !== null && CLUB_FOUNDER_PRICE_EUR !== null ? (
               <>
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
