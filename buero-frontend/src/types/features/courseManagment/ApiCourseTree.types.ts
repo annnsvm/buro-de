@@ -20,6 +20,8 @@ export type ApiCourseTreeResponse = {
   opening_seats?: number | null;
   trialModuleCount?: number | null;
   trial_module_count?: number | null;
+  trialLessonCount?: number | null;
+  trial_lesson_count?: number | null;
   /** Whether the course sits in the integration half of the catalogue. */
   isIntegration?: boolean | null;
   isPublished?: boolean;

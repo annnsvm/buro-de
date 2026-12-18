@@ -873,7 +873,8 @@
       "stop": "Stop",
       "unsupported": "This browser cannot record audio. Try Chrome, Safari or Firefox.",
       "yourTake": "Your recording, {{time}}",
-      "noScore": "not graded"
+      "noScore": "not graded",
+      "introMixed": "Record your answer and listen to yourself. The tasks above you check yourself against the model answer; the ones below are checked for you, and the character answers back."
     },
     "subtitle": "Pick where to start",
     "title": "Lesson practice",
@@ -895,7 +896,63 @@
     "play": "Play",
     "pause": "Pause",
     "seek": "Seek through the recording",
-    "glossary": "Words"
+    "glossary": "Words",
+    "voice": {
+      "heading": "Tasks that get checked",
+      "intro": "Record your answer, listen to your takes and send the best one. The recording is not kept: we turn it into a transcript, check that, and delete the audio right away.",
+      "draftsKept": "Your takes stay with you, up to {{max}} per task. One recording goes off to be checked - the one you choose.",
+      "draftsNotKept": "Takes live only while the page is open - this browser does not keep them.",
+      "persona": "Answers you: {{name}}",
+      "takes": "Your takes: {{used}} of {{max}}",
+      "take": "Take {{number}}, {{time}}",
+      "delete": "Delete",
+      "clearAll": "Delete every take",
+      "placeholder": "Record your answer",
+      "lastCheckLeft": "One check left",
+      "lastCheckTitle": "This is the last check for this task",
+      "lastCheckHint": "After it there is no more marking. You can still record yourself and compare with the sample.",
+      "lastCheckSend": "Yes, send it",
+      "lastCheckCancel": "I will record again",
+      "usedUpStillPractise": "The checks are used up, but the task stays: record yourself, listen, and compare with the sample.",
+      "readyToSend": "Take chosen - ready to send",
+      "waitToSend": "Take saved - you can send it in a moment",
+      "taskNumber": "Task {{number}}",
+      "fromBuero": "Büro",
+      "writesToYou": "is writing to you",
+      "limit": "limit {{time}}",
+      "capped": "The recording stopped at {{time}} - that is the limit for one take. Send it, or record a shorter one.",
+      "tooLarge": "The recording is too large. Record a shorter answer - up to {{time}}.",
+      "tooShort": "Too short - record at least {{seconds}} seconds.",
+      "tooQuiet": "Your voice is barely audible. You can still send it, but a new take would be better.",
+      "send": "Send for checking",
+      "checking": "Checking your answer",
+      "sendFailed": "Could not send the recording.",
+      "loadFailed": "Could not load the tasks that get checked.",
+      "notReady": "This task is still being written - it has no marking criteria yet.",
+      "transcript": "What the machine heard",
+      "transcriptHint": "The check reads exactly this text. It does not mark pronunciation, stress or intonation - it cannot hear them.",
+      "replyTitle": "The character answers",
+      "replyTextOnly": "No voice this time - read the reply instead.",
+      "repeated": "You have sent this recording before - here is the stored result.",
+      "wasted": "The microphone opens again tomorrow.",
+      "needsMore": {
+        "too_short_file": "The recording is too short. Record at least {{seconds}} seconds.",
+        "too_quiet": "The recording is silent - the microphone does not seem to have heard you.",
+        "too_few_words": "We heard {{words}} words, and at least {{min}} are needed. Say a little more.",
+        "not_german": "The answer has to be in German."
+      },
+      "blocked": {
+        "cooldown": "Just sent - give it a moment.",
+        "daily": "That is enough checks for today. Come back tomorrow.",
+        "used_up": "You have used every check for this task.",
+        "budget": "Mark yourself",
+        "wasted": "Too many empty recordings today. The microphone opens again tomorrow, and all of your attempts are still there."
+      },
+      "unavailable": {
+        "stt": "We could not turn the recording into words. That is on us - try again in a minute.",
+        "check": "Checking is unavailable for now, try again in a minute."
+      }
+    }
   },
   "cookies": {
     "title": "We use cookies",

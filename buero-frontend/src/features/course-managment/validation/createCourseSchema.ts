@@ -69,6 +69,8 @@ export const createCourseSchema = z.object({
    * look like "nothing is free" while silently leaving the old number in place.
    */
   trialModuleCount: z.string().trim(),
+  /** Lessons of the next module a trial opens as well. Empty reads as zero. */
+  trialLessonCount: z.string().trim(),
 }).superRefine((values, ctx) => {
   if (!values.price.trim()) {
     ctx.addIssue({
@@ -163,6 +165,15 @@ export const createCourseSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['trialModuleCount'],
+      message: 'Ціле число від 0 до 99',
+    });
+  }
+
+  const lessons = Number(values.trialLessonCount.trim() || '0');
+  if (!Number.isInteger(lessons) || lessons < 0 || lessons > 99) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['trialLessonCount'],
       message: 'Ціле число від 0 до 99',
     });
   }

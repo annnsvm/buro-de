@@ -24,6 +24,32 @@ export type ImportTarget = {
   points: number;
   /** Questions whose explanation mentions another acceptable wording. */
   alternatives: Array<{ id: string; prompt: string; wordings: string[] }>;
+  /**
+   * The practice elements this lesson brings, counted by kind.
+   *
+   * Without it a file of nothing but texts, recordings and spoken tasks previewed as "0
+   * questions" and said nothing else - which reads as a file that failed to parse rather than
+   * as a lesson made of other things.
+   */
+  elementCounts: Record<string, number>;
+  /**
+   * Every spoken task that will be checked, with what the author gave it.
+   *
+   * Listed rather than counted because this is the one kind whose answer costs money twice over,
+   * and because everything that makes one wrong is invisible in a count: who answers, and
+   * whether a criterion is one the checker is allowed to judge at all.
+   *
+   * The sample answer is not reported, though the budget's fallback depends on it: a row without
+   * one is refused outright, so a field saying "yes, there is one" could never say anything else.
+   */
+  voiceTasks: Array<{
+    id: string;
+    title: string;
+    persona: string | null;
+    criteriaCount: number;
+    /** Said rather than refused: the row imports, and the author decides what to do about it. */
+    warnings: string[];
+  }>;
 };
 
 export type ImportPreview = {
@@ -37,6 +63,27 @@ export type ImportPreview = {
 };
 
 const TEST_MATERIAL_TITLE = 'Тест модуля';
+
+/**
+ * The words a spoken criterion must not be about.
+ *
+ * The checker reads a transcript; it never hears the recording. A criterion about pronunciation,
+ * stress, accent or intonation is therefore one the student cannot earn and the checker is
+ * expressly forbidden to judge - it would be marked against silently, every time.
+ *
+ * A warning and not a refusal, because the author may mean something the words only resemble,
+ * and because a file that will not import teaches nobody which line to fix.
+ */
+const UNJUDGEABLE = /вимов|наголос|акцент|інтонац/i;
+
+const voiceWarnings = (criteria: string[]): string[] =>
+  criteria
+    .filter((criterion) => UNJUDGEABLE.test(criterion))
+    .map(
+      (criterion) =>
+        `критерій «${criterion}» про вимову або інтонацію, а перевірник читає розшифровку ` +
+        'і не чує запису - цей бал неможливо заробити',
+    );
 
 /**
  * Loads a module's questions from the CSV the author writes them in.
@@ -93,6 +140,22 @@ export class QuestionImportService {
             id: question.id,
             prompt: question.prompt,
             wordings: question.suggestedAlternatives,
+          })),
+        elementCounts: (target.elements ?? []).reduce<Record<string, number>>(
+          (counts, element) => {
+            counts[element.kind] = (counts[element.kind] ?? 0) + 1;
+            return counts;
+          },
+          {},
+        ),
+        voiceTasks: (target.elements ?? [])
+          .filter((element) => element.kind === PracticeElementKind.voice)
+          .map((element) => ({
+            id: element.id,
+            title: element.title,
+            persona: element.voicePersona,
+            criteriaCount: element.criteria.length,
+            warnings: voiceWarnings(element.criteria),
           })),
       })),
     };
@@ -175,10 +238,25 @@ export class QuestionImportService {
           created += 1;
         }
 
-        const keptIds = target.questions.map((question) => question.id);
-        await tx.question.deleteMany({
-          where: { materialId, id: { notIn: keptIds } },
-        });
+        /**
+         * The file is the source of truth for a lesson's questions - but only for a lesson whose
+         * rows include questions at all.
+         *
+         * Without that condition, the change that lets a lesson of nothing but texts and spoken
+         * tasks be imported would also let such a file empty an existing practice: matched by
+         * title, with no question rows to keep, `notIn: []` deletes every question the practice
+         * has. A file holding only the Sprechen rows of a lesson - which is a perfectly ordinary
+         * way to keep files - would quietly wipe that lesson's grammar questions.
+         *
+         * Nothing is lost by the guard: until now such a lesson was dropped from the plan
+         * entirely, so no file could empty a lesson this way in the first place.
+         */
+        if (target.questions.length > 0) {
+          const keptIds = target.questions.map((question) => question.id);
+          await tx.question.deleteMany({
+            where: { materialId, id: { notIn: keptIds } },
+          });
+        }
 
         /**
          * The texts and audio first, because a question carries the id of the one it is about.
@@ -201,6 +279,8 @@ export class QuestionImportService {
             maxSentences: element.maxSentences,
             /** The author's rules for marking this one task. For the checker, never the student. */
             checkerNote: element.checkerNote,
+            /** Who answers a spoken task back. Null for every other kind. */
+            voicePersona: element.voicePersona,
             /**
              * The file the row asked for, by name. Re-importing must not wipe a recording that
              * has already been uploaded, so `audioUrl` is deliberately not in this update.
@@ -316,7 +396,23 @@ export class QuestionImportService {
     );
 
     const plan = groups
-      .filter((entry) => entry.questions.length > 0)
+      .filter((entry) =>
+        /**
+         * A lesson is kept when there is anything in it for a student to do.
+         *
+         * It used to need a question, and so a lesson of nothing but a text to read, a recording
+         * and a spoken task was dropped in silence: it appeared in no preview and nothing was
+         * written, and the author had to notice its absence herself. That was true of `REC` and
+         * `WRITE` lessons long before spoken tasks existed.
+         *
+         * A test is the exception and still has to have questions. A test is its questions, and
+         * an empty one sitting in a student's list reads as a course that is broken rather than
+         * as one still being written.
+         */
+        mode === QuizMode.test
+          ? entry.questions.length > 0
+          : entry.questions.length > 0 || entry.elements.length > 0,
+      )
       .map((entry) => ({
         title: entry.group,
         existingMaterialId: idByTitle.get(entry.group) ?? null,

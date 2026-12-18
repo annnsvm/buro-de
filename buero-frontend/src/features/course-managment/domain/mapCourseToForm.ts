@@ -19,6 +19,7 @@ export const mapCourseToForm = (data: ApiCourseTreeResponse): CreateCourseFormVa
   const durationRaw = data.durationHours ?? data.duration_hours;
   const durationManualRaw = data.durationHoursManual ?? data.duration_hours_manual;
   const trialRaw = data.trialModuleCount ?? data.trial_module_count;
+  const trialLessonsRaw = data.trialLessonCount ?? data.trial_lesson_count;
   const priceNum = data.price;
   const openingPriceNum = data.openingPrice ?? data.opening_price;
   const openingSeatsNum = data.openingSeats ?? data.opening_seats;
@@ -54,6 +55,11 @@ export const mapCourseToForm = (data: ApiCourseTreeResponse): CreateCourseFormVa
      */
     trialModuleCount:
       trialRaw != null && Number.isFinite(Number(trialRaw)) ? String(trialRaw) : '2',
+    /** Zero when the server said nothing: whole modules only, as before the field. */
+    trialLessonCount:
+      trialLessonsRaw != null && Number.isFinite(Number(trialLessonsRaw))
+        ? String(trialLessonsRaw)
+        : '0',
     /** False when the server said nothing, which is the column's own default. */
     isIntegration: data.isIntegration === true,
   };

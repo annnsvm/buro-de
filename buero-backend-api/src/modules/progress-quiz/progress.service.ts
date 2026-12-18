@@ -273,6 +273,7 @@ export class ProgressService {
       role,
       courseId,
       moduleId,
+      materialId,
     );
 
     const material = await this.prisma.courseMaterial.findFirst({

@@ -434,6 +434,100 @@ describe("CourseService", () => {
       });
     });
 
+    /**
+     * The intro whole, then only the first lessons of the next module. The module opens - the
+     * student sees its lesson list - but a lesson past the free ones keeps its content back.
+     */
+    it("opens only the first lessons of the module after the free ones", async () => {
+      prisma.course.findUnique.mockResolvedValue(
+        courseRow({ trialModuleCount: 1, trialLessonCount: 1 }),
+      );
+      prisma.courseModule.findMany.mockResolvedValue([
+        { id: FIRST, orderIndex: 0 },
+        { id: SECOND, orderIndex: 1 },
+      ]);
+      prisma.courseMaterial.findMany.mockResolvedValue([
+        {
+          id: "intro",
+          moduleId: FIRST,
+          type: "video",
+          title: "Intro",
+          orderIndex: 0,
+          parentMaterialId: null,
+          content: { youtube_video_id: "intro" },
+        },
+        {
+          id: "lesson-1",
+          moduleId: SECOND,
+          type: "video",
+          title: "Lesson 1",
+          orderIndex: 0,
+          parentMaterialId: null,
+          content: { youtube_video_id: "free" },
+        },
+        {
+          id: "practice-1",
+          moduleId: SECOND,
+          type: "practice",
+          title: "Practice 1",
+          orderIndex: 1,
+          parentMaterialId: "lesson-1",
+          content: {},
+        },
+        {
+          id: "lesson-2",
+          moduleId: SECOND,
+          type: "video",
+          title: "Lesson 2",
+          orderIndex: 2,
+          parentMaterialId: null,
+          content: { youtube_video_id: "paid" },
+        },
+      ]);
+      prisma.userCourseAccess.findUnique.mockResolvedValue({ accessType: "trial" });
+
+      const result = await service.findById("course-1", true, {
+        id: "user-1",
+        role: Role.student,
+      });
+      const byId = new Map(materialsOf(result).map((mat) => [mat.id, mat]));
+
+      expect(byId.get("intro")?.locked).toBe(false);
+      expect(byId.get("lesson-1")?.locked).toBe(false);
+      expect(byId.get("practice-1")?.locked).toBe(false);
+      expect(byId.get("lesson-2")).toMatchObject({ locked: true, content: null });
+      expect(
+        (result as { modules: Array<{ id: string; locked: boolean }> }).modules.map(
+          (mod) => mod.locked,
+        ),
+      ).toEqual([false, false]);
+      expect(result).toMatchObject({
+        my_access: expect.objectContaining({
+          trial_module_ids: [FIRST, SECOND],
+          trial_partial_module_id: SECOND,
+        }),
+      });
+    });
+
+    it("gives a buyer every lesson of that module", async () => {
+      prisma.course.findUnique.mockResolvedValue(
+        courseRow({ trialModuleCount: 0, trialLessonCount: 1 }),
+      );
+      prisma.courseModule.findMany.mockResolvedValue([{ id: FIRST, orderIndex: 0 }]);
+      prisma.courseMaterial.findMany.mockResolvedValue([
+        { id: "a", moduleId: FIRST, type: "video", title: "A", orderIndex: 0, parentMaterialId: null, content: {} },
+        { id: "b", moduleId: FIRST, type: "video", title: "B", orderIndex: 1, parentMaterialId: null, content: {} },
+      ]);
+      prisma.userCourseAccess.findUnique.mockResolvedValue({ accessType: "purchase" });
+
+      const result = await service.findById("course-1", true, {
+        id: "user-1",
+        role: Role.student,
+      });
+
+      expect(materialsOf(result).every((mat) => mat.locked === false)).toBe(true);
+    });
+
     it("locks the third module during a trial", async () => {
       prisma.course.findUnique.mockResolvedValue(courseRow());
       prisma.courseModule.findMany.mockResolvedValue([

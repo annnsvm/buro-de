@@ -20,6 +20,10 @@
  *
  * All of them count rows in `writing_submissions`, which is the record of what was actually paid
  * for. A separate counter could drift away from the spend it is meant to be guarding.
+ *
+ * The rules are shared with the spoken task, which is the same decision about the same money and
+ * reaches it through `limits`. Only the figures differ, never the order they are applied in: a
+ * second copy of this file would be two files drifting apart on the one subject that must not.
  */
 
 /** The fallback when a course has no figure of its own. The course's own value wins. */
@@ -42,6 +46,27 @@ export const DAILY_LIMIT_PER_USER = Number(process.env.LLM_WRITING_DAILY_LIMIT ?
 export const MONTHLY_BUDGET_CHECKS = Number(
   process.env.LLM_WRITING_MONTHLY_BUDGET_CHECKS ?? 0,
 );
+
+/**
+ * The three figures the decision is made against.
+ *
+ * A parameter rather than three more module constants, because the spoken task spends from its
+ * own budget and pauses for its own number of seconds while being judged by exactly these rules.
+ */
+export type AttemptLimits = {
+  cooldownSeconds: number;
+  /** Zero or below means the cap is off. */
+  dailyLimit: number;
+  /** Zero or below means no breaker. */
+  monthlyBudget: number;
+};
+
+/** What the checks of written work have always used. The default, so no call site changes. */
+export const WRITING_LIMITS: AttemptLimits = {
+  cooldownSeconds: COOLDOWN_SECONDS,
+  dailyLimit: DAILY_LIMIT_PER_USER,
+  monthlyBudget: MONTHLY_BUDGET_CHECKS,
+};
 
 export type Decision =
   | { allowed: true; attemptNumber: number; attemptsLeft: number }
@@ -67,8 +92,12 @@ export type AttemptCounts = {
   monthAcrossEveryone: number;
 };
 
-export const decideAttempt = (counts: AttemptCounts, now: Date): Decision => {
-  if (MONTHLY_BUDGET_CHECKS > 0 && counts.monthAcrossEveryone >= MONTHLY_BUDGET_CHECKS) {
+export const decideAttempt = (
+  counts: AttemptCounts,
+  now: Date,
+  limits: AttemptLimits = WRITING_LIMITS,
+): Decision => {
+  if (limits.monthlyBudget > 0 && counts.monthAcrossEveryone >= limits.monthlyBudget) {
     /** No retry time: it is not the student's doing and waiting would not help them. */
     return { allowed: false, reason: 'budget', retryAt: null };
   }
@@ -83,13 +112,13 @@ export const decideAttempt = (counts: AttemptCounts, now: Date): Decision => {
     null,
   );
   if (newest !== null) {
-    const ready = new Date(newest.getTime() + COOLDOWN_SECONDS * 1000);
+    const ready = new Date(newest.getTime() + limits.cooldownSeconds * 1000);
     if (ready > now) {
       return { allowed: false, reason: 'cooldown', retryAt: ready };
     }
   }
 
-  if (DAILY_LIMIT_PER_USER > 0 && counts.todayAcrossTasks >= DAILY_LIMIT_PER_USER) {
+  if (limits.dailyLimit > 0 && counts.todayAcrossTasks >= limits.dailyLimit) {
     return { allowed: false, reason: 'daily', retryAt: addHours(now, 24) };
   }
 

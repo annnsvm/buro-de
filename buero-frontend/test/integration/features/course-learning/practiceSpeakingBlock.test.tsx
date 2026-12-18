@@ -14,6 +14,16 @@ vi.mock('@/api/speakingApi', () => ({
   uploadSpeakingRecording: (...args: unknown[]) => uploadSpeakingRecording(...args),
 }));
 
+/**
+ * The block now also holds the spoken tasks that get checked, so their request is stubbed here
+ * too - with none of them, which is what nearly every lesson has. Those tasks have their own
+ * specs; this one is about the tasks a student marks themselves.
+ */
+vi.mock('@/api/voiceApi', () => ({
+  fetchPracticeVoiceTasks: vi.fn().mockResolvedValue({ tasks: [], unusable: [] }),
+  submitVoiceAnswer: vi.fn(),
+}));
+
 const { default: PracticeSpeakingBlock } = await import(
   '@/features/course-learning/PracticePanel/PracticeSpeakingBlock'
 );

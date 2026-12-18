@@ -85,9 +85,15 @@ const Club: React.FC = () => {
 
         <Reveal delayMs={120}>
           <div className="flex flex-col gap-5 rounded-[28px] border border-white/15 bg-white/[0.06] p-6 sm:p-8">
-            <p className="text-xs font-bold tracking-[0.14em] text-white/60 uppercase">
-              {t('landing.clubStart')}
-            </p>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-bold tracking-[0.14em] text-white/60 uppercase">
+                {t('landing.clubStart')}
+              </p>
+              <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#229ED9]/15 py-1.5 pr-3 pl-1.5 text-sm font-semibold text-white">
+                <Icon name={ICON_NAMES.TELEGRAM} size={24} className="shrink-0" />
+                Telegram
+              </span>
+            </div>
             {CLUB_FOUNDER_QUARTER_PRICE_EUR !== null && CLUB_FOUNDER_PRICE_EUR !== null ? (
               <>
                 <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

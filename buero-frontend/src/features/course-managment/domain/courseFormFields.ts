@@ -36,6 +36,8 @@ export const courseFormFields = (
    * and "I set the free preview to none" is exactly the change that must not be dropped.
    */
   trial_module_count: Number(values.trialModuleCount.trim()),
+  /** Sent with the module count, for the same reason: zero has to be sayable. */
+  trial_lesson_count: Number(values.trialLessonCount.trim() || '0'),
   /**
    * Always sent, including false. It decides which half of the catalogue the course shows
    * in, so "this is not an integration course" has to be sendable, not just omittable.

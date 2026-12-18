@@ -67,6 +67,9 @@ export type CourseViewer = { id: string; role: Role };
 /** Modules whose `content` may be serialized: every one, or an explicit allow-list. */
 type ReadableModules = "all" | ReadonlySet<string>;
 
+/** A module a trial opens only the start of: the materials of it that are free. */
+type TrialPartial = { moduleId: string; materialIds: ReadonlySet<string> };
+
 /**
  * The catalogue query, in one place.
  *
@@ -254,11 +257,24 @@ export class CourseService {
         typeof course.trialModuleCount === "number"
           ? course.trialModuleCount
           : DEFAULT_TRIAL_FREE_MODULES;
-      const trialModuleIds = (
+      const fullTrialModuleIds = (
         trialModuleCount > 0 ? orderedModules.slice(0, trialModuleCount) : []
       )
         .map((mod) => (typeof mod.id === "string" ? mod.id : null))
         .filter((moduleId): moduleId is string => moduleId !== null);
+      /**
+       * The first lessons of the module after the free ones, when the course opens them.
+       * Same rule as `getTrialScope`, read off the tree already in hand: lessons are the
+       * materials with no parent, in display order, and each brings its practice along.
+       */
+      const trialPartial = this.trialPartialFromTree(
+        orderedModules,
+        Math.max(0, trialModuleCount),
+        typeof course.trialLessonCount === "number" ? course.trialLessonCount : 0,
+      );
+      const trialModuleIds = trialPartial
+        ? [...fullTrialModuleIds, trialPartial.moduleId]
+        : fullTrialModuleIds;
 
       /**
        * Which test a module builds on - as advice, not as a lock.
@@ -281,6 +297,7 @@ export class CourseService {
         this.resolveReadableModules(access, isTeacher, trialModuleIds),
         isTeacher,
         gate,
+        access?.accessType === UserCourseAccessType.trial ? trialPartial : null,
       );
       const seatsTaken = await this.prisma.userCourseAccess.count({
         where: { courseId: id, ...PAID_SEAT },
@@ -299,6 +316,8 @@ export class CourseService {
             /** Kept for older clients; trial_module_ids is the full list. */
             first_module_id: trialModuleIds[0],
             trial_module_ids: trialModuleIds,
+            /** The module whose first lessons only are free; its other lessons are locked. */
+            ...(trialPartial && { trial_partial_module_id: trialPartial.moduleId }),
           }),
       };
 
@@ -389,11 +408,46 @@ export class CourseService {
     return openModules(ordered, byMaterial);
   }
 
+  /**
+   * Which module a trial opens only the start of, and which of its materials that covers.
+   * Null when the course opens whole modules only, or the next module has no lessons yet.
+   */
+  private trialPartialFromTree(
+    modules: ReadonlyArray<{ id?: unknown }>,
+    fullCount: number,
+    lessonCount: number,
+  ): TrialPartial | null {
+    if (lessonCount <= 0) return null;
+    const next = modules[fullCount] as
+      | { id?: unknown; materials?: unknown }
+      | undefined;
+    if (!next || typeof next.id !== "string" || !Array.isArray(next.materials)) {
+      return null;
+    }
+    const materials = (next.materials as Array<Record<string, unknown>>)
+      .filter((mat) => typeof mat.id === "string")
+      .sort(
+        (a, b) => Number(a.orderIndex ?? 0) - Number(b.orderIndex ?? 0),
+      );
+    const lessons = materials
+      .filter((mat) => mat.parentMaterialId == null)
+      .slice(0, lessonCount)
+      .map((mat) => mat.id as string);
+    if (lessons.length === 0) return null;
+    const open = new Set(lessons);
+    for (const mat of materials) {
+      const parent = mat.parentMaterialId;
+      if (typeof parent === "string" && open.has(parent)) open.add(mat.id as string);
+    }
+    return { moduleId: next.id, materialIds: open };
+  }
+
   private applyContentAccess(
     course: Record<string, unknown>,
     readable: ReadableModules,
     isTeacher: boolean,
     gate: ModuleGate | null,
+    partial: TrialPartial | null = null,
   ): Record<string, unknown> {
     const modules = course.modules;
     if (!Array.isArray(modules)) return course;
@@ -419,7 +473,13 @@ export class CourseService {
             ? (gate?.blockedBy.get(moduleId) ?? null)
             : null,
           materials: materials.map((mat: Record<string, unknown>) =>
-            this.applyMaterialAccess(mat, unlocked, isTeacher),
+            this.applyMaterialAccess(
+              mat,
+              unlocked &&
+                (partial?.moduleId !== moduleId ||
+                  (typeof mat.id === "string" && partial.materialIds.has(mat.id))),
+              isTeacher,
+            ),
           ),
         };
       }),
@@ -494,6 +554,9 @@ export class CourseService {
           }),
           ...(dto.trial_module_count !== undefined && {
             trialModuleCount: dto.trial_module_count,
+          }),
+          ...(dto.trial_lesson_count !== undefined && {
+            trialLessonCount: dto.trial_lesson_count,
           }),
         },
       });
@@ -592,6 +655,9 @@ export class CourseService {
         }),
         ...(dto.trial_module_count !== undefined && {
           trialModuleCount: dto.trial_module_count,
+        }),
+        ...(dto.trial_lesson_count !== undefined && {
+          trialLessonCount: dto.trial_lesson_count,
         }),
       };
 

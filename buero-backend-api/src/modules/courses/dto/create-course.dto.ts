@@ -115,4 +115,18 @@ export class CreateCourseDto {
   @Min(0)
   @Max(99)
   trial_module_count?: number;
+
+  @ApiPropertyOptional({
+    example: 3,
+    default: 0,
+    description:
+      'Скільки перших уроків наступного модуля (після безкоштовних модулів) теж відкриває ' +
+      'пробний доступ. Урок - матеріал без батьківського, разом із практикою під ним. ' +
+      '0 - межа проходить по цілих модулях.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  trial_lesson_count?: number;
 }

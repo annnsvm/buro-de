@@ -83,7 +83,12 @@ describe('a student who bought the course', () => {
   it('is measured against the same number either way', () => {
     const bought = {
       ...course,
-      modules: (course.modules ?? []).map((mod) => ({ ...mod, locked: false })),
+      /** A buyer's lessons arrive open too, as the server sends them. */
+      modules: (course.modules ?? []).map((mod) => ({
+        ...mod,
+        locked: false,
+        materials: (mod.materials ?? []).map((mat) => ({ ...mat, locked: false })),
+      })),
     } as ApiCourseWithTree;
 
     expect(flattenMaterialsInOrder(scopeToUnlockedModules(bought))).toHaveLength(10);

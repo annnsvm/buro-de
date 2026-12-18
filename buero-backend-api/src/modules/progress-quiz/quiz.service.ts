@@ -633,6 +633,7 @@ export class QuizService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
     return material;

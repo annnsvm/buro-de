@@ -80,6 +80,7 @@ export class MaterialAttachmentsController {
       user.role,
       courseId,
       moduleId,
+      materialId,
     );
     return this.materialAttachmentService.list(
       courseId,
@@ -118,6 +119,7 @@ export class MaterialAttachmentsController {
       user.role,
       courseId,
       moduleId,
+      materialId,
     );
     const file = await this.materialAttachmentService.downloadFile(
       courseId,

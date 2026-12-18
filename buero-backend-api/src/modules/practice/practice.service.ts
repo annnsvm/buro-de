@@ -4,6 +4,7 @@ import {
   PracticeBlock,
   PracticeElementKind,
   Role,
+  VoiceSubmissionStatus,
 } from 'src/generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PUBLISHED } from '../../common/content/published';
@@ -58,10 +59,11 @@ export class PracticeService {
         role,
         material.module.courseId,
         material.moduleId,
+        material.id,
       );
     }
 
-    const [questions, elements, letters, recordings] = await Promise.all([
+    const [questions, elements, letters, recordings, spokenChecks] = await Promise.all([
       this.prisma.question.findMany({
         where: { materialId, ...PUBLISHED },
         /** `elementId` so a question about an unuploaded recording can be told apart. */
@@ -97,6 +99,21 @@ export class PracticeService {
         where: { userId, element: { materialId } },
         select: { practiceElementId: true },
       }),
+      /**
+       * And the spoken answers that were marked.
+       *
+       * Only `checked` rows count. A transcription that led nowhere - silence, too few words, a
+       * provider that fell over - cost money but is not work the student did, and counting it
+       * would mark a task done that nobody has answered.
+       */
+      this.prisma.voiceSubmission.findMany({
+        where: {
+          userId,
+          courseMaterialId: materialId,
+          status: VoiceSubmissionStatus.checked,
+        },
+        select: { practiceElementId: true },
+      }),
     ]);
 
     /**
@@ -117,6 +134,8 @@ export class PracticeService {
     for (const answer of answers) latest.set(answer.questionId, answer.isCorrect);
 
     const recorded = new Set(recordings.map((row) => row.practiceElementId));
+    /** The spoken tasks this student has had marked, which is what makes them answered. */
+    const checkedAloud = new Set(spokenChecks.map((row) => row.practiceElementId));
 
     /** The best mark per task, which is the one that counts, as it does for a quiz. */
     const bestLetter = new Map<string, { score: number; max: number }>();
@@ -169,16 +188,27 @@ export class PracticeService {
         .filter((mark): mark is { score: number; max: number } => Boolean(mark));
 
       /**
-       * Speaking is done when every prompt has a recording. There is no score to report and
-       * none is invented: marking spoken German automatically is a judgement this platform
-       * cannot make honestly, so the student makes it against the author's own answer.
+       * A recording prompt is done when it has a recording. There is no score and none is
+       * invented: the student compares themselves against the author's own answer.
+       *
+       * This used to be the whole of speaking, on the grounds that marking spoken German
+       * automatically was a judgement the platform could not make honestly. That is still true
+       * of a recording - nothing hears it but the student - and it is why `rec` is untouched.
+       * What changed is that there is now a second kind beside it, `voice`, where the answer is
+       * transcribed and marked against the author's stated criteria. The two sit in the same
+       * block and are counted the same way, and only one of them is judged.
        */
       const spoken = tasks.filter(
         (task) => task.kind === PracticeElementKind.rec,
       );
+      const voiced = tasks.filter(
+        (task) => task.kind === PracticeElementKind.voice,
+      );
       const answered_tasks =
-        marks.length + spoken.filter((task) => recorded.has(task.id)).length;
-      const markable_tasks = written.length + spoken.length;
+        marks.length +
+        spoken.filter((task) => recorded.has(task.id)).length +
+        voiced.filter((task) => checkedAloud.has(task.id)).length;
+      const markable_tasks = written.length + spoken.length + voiced.length;
 
       /**
        * Whether there is anything to do in it at all yet.

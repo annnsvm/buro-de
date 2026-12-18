@@ -11,6 +11,22 @@ export type ImportTarget = {
   typeCounts: Record<string, number>;
   /** Wordings the explanation calls acceptable; confirmed by a person, not assumed. */
   alternatives: Array<{ id: string; prompt: string; wordings: string[] }>;
+  /**
+   * What the lesson brings besides questions, counted by kind.
+   *
+   * A lesson of a text, a recording and two spoken tasks has no questions at all, and without
+   * this it previewed as "0 питань" and nothing else - which reads as a file that failed rather
+   * than as a lesson made of other things.
+   */
+  elementCounts: Record<string, number>;
+  /** The spoken tasks that will be checked, and anything wrong with how they are written. */
+  voiceTasks: Array<{
+    id: string;
+    title: string;
+    persona: string | null;
+    criteriaCount: number;
+    warnings: string[];
+  }>;
 };
 
 export type ImportPreview = {

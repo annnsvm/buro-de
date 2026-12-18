@@ -85,6 +85,7 @@ export type CourseEditorCourseFormTabProps = {
   watchedDurationManual: boolean;
   watchedVideoLessonsCount: number;
   watchedTrialModuleCount: string;
+  watchedTrialLessonCount: string;
   /** Which half of the catalogue the course is in. */
   watchedIsIntegration: boolean;
   /** Judged against the figure above, so the teacher can see when it is the whole course. */

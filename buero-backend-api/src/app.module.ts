@@ -18,6 +18,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { ProgressQuizModule } from './modules/progress-quiz/progress-quiz.module';
 import { PracticeModule } from './modules/practice/practice.module';
 import { WritingModule } from './modules/writing/writing.module';
+import { VoiceModule } from './modules/voice/voice.module';
 import { YoutubeModule } from './modules/youtube/youtube.module';
 import { VocabularyModule } from './modules/vocabulary/vocabulary.module';
 import { LessonNotesModule } from './modules/lesson-notes/lesson-notes.module';
@@ -72,6 +73,7 @@ import { StudentsModule } from "./modules/students/students.module";
     ProgressQuizModule,
     PracticeModule,
     WritingModule,
+    VoiceModule,
     YoutubeModule,
     VocabularyModule,
     LessonNotesModule,

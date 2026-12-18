@@ -28,6 +28,7 @@ import {
   type ApiCourseWithTree,
   buildLearningLessonFromMaterial,
   findLockedModuleIds,
+  findLockedMaterialIds,
   findNextMaterialId,
   nextStepKind,
   findNextModuleFirstMaterialId,
@@ -80,6 +81,8 @@ const CoursePage: React.FC = () => {
    */
   const [lessonsInWholeCourse, setLessonsInWholeCourse] = useState(0);
   const [lockedModuleIds, setLockedModuleIds] = useState<ReadonlySet<string>>(() => new Set());
+  /** Lessons past the free start of a module a trial opens only partly. */
+  const [lockedMaterialIds, setLockedMaterialIds] = useState<ReadonlySet<string>>(() => new Set());
   const [courseStructureMobileOpen, setCourseStructureMobileOpen] = useState(false);
   const mainScrollRef = useRef<SimpleBarCore | null>(null);
   const currentUser = useSelector(selectCurrentUser);
@@ -95,6 +98,7 @@ const CoursePage: React.FC = () => {
       setLoadError(null);
       setCourseOutline([]);
       setLockedModuleIds(new Set());
+      setLockedMaterialIds(new Set());
       setCompletedMaterialIds(new Set());
       try {
         const [data, progress] = await Promise.all([
@@ -123,6 +127,7 @@ const CoursePage: React.FC = () => {
         // The full outline stays visible; locked modules are marked, not hidden.
         setCourseOutline(mapApiModulesToCourseStructure(data.modules ?? []));
         setLockedModuleIds(findLockedModuleIds(data));
+        setLockedMaterialIds(findLockedMaterialIds(data));
 
         setQuizResult(null);
         setCompletedMaterialIds(
@@ -358,9 +363,10 @@ const CoursePage: React.FC = () => {
   const handleSelectLesson = useCallback(
     (payload: { moduleId: string; materialId: string }) => {
       if (lockedModuleIds.has(payload.moduleId)) return;
+      if (lockedMaterialIds.has(payload.materialId)) return;
       goToMaterial(payload.materialId);
     },
-    [goToMaterial, lockedModuleIds],
+    [goToMaterial, lockedModuleIds, lockedMaterialIds],
   );
 
   /**
@@ -467,7 +473,10 @@ const CoursePage: React.FC = () => {
         selectedMaterialId={selectedMaterialId}
         completedMaterialIds={completedMaterialIds}
         lockedModuleIds={lockedModuleIds}
-        checkoutCourseId={lockedModuleIds.size > 0 ? courseId : undefined}
+        lockedMaterialIds={lockedMaterialIds}
+        checkoutCourseId={
+          lockedModuleIds.size > 0 || lockedMaterialIds.size > 0 ? courseId : undefined
+        }
         coursePrice={course.price ?? null}
         courseStructureMobileOpen={courseStructureMobileOpen}
         onCourseStructureMobileChange={setCourseStructureMobileOpen}

@@ -101,6 +101,34 @@ enum PracticeElementKind {
   rec
   /// A writing task: the prompt, the rubric it is graded against, and a model answer.
   write
+  /// Усне завдання з перевіркою: студент говорить, ми розшифровуємо мову, перевіряємо
+  /// зміст за критеріями автора і відповідаємо реплікою персонажа.
+  ///
+  /// Живе в блоці Sprechen поруч із `rec`, бо для студента це той самий мікрофон.
+  voice
+}
+
+/// На якому кроці зупинилася усна спроба.
+///
+/// Саме цей стовпець закриває діру, через яку оплачений, але невдалий виклик не лишав
+/// по собі сліду: рядок створюється ДО першого платного виклику і далі лише оновлюється.
+enum VoiceSubmissionStatus {
+  /// Рядок створено, аудіо пішло на розшифровку.
+  transcribing
+  /// Розшифровка не відповіла. Секунди вже оплачені й записані.
+  stt_failed
+  /// Розшифровка порожня: тиша або шум.
+  too_quiet
+  /// Слів менше за поріг. Перевірник не викликався.
+  too_few_words
+  /// Відповідь не німецькою. Перевірник не викликався.
+  not_german
+  /// Розшифровка є, пішов виклик до перевірника.
+  checking
+  /// Перевірник двічі відповів нечитабельно.
+  check_failed
+  /// Є оцінка. ЄДИНИЙ статус, що витрачає спробу.
+  checked
 }
 
 enum QuestionType {
@@ -189,6 +217,9 @@ model User {
   lessonNotes             LessonNote[]
   writingCheckGrants      WritingCheckGrant[]
   writingCheckGrantsGiven WritingCheckGrant[]   @relation("WritingCheckGrantedBy")
+  voiceSubmissions        VoiceSubmission[]
+  voiceCheckGrants        VoiceCheckGrant[]
+  voiceCheckGrantsGiven   VoiceCheckGrant[]     @relation("VoiceCheckGrantedBy")
   lessonRequestsAsStudent LessonRequest[]       @relation("LessonRequestStudent")
   lessonRequestsAsTeacher LessonRequest[]       @relation("LessonRequestTeacher")
   placementResults        PlacementResult[]
@@ -351,6 +382,13 @@ model Course {
   /// away. The rule stays positional - the first N modules in display order - so reordering
   /// modules moves the boundary, and 0 means a trial opens nothing at all.
   trialModuleCount     Int      @default(2) @map("trial_module_count")
+  /// How many lessons of the module right after the free ones a trial opens as well.
+  ///
+  /// A whole teaching module can be long enough that a student never gets to the end of the
+  /// free part and never feels the need to buy. This opens only the start of the next module:
+  /// the first N lessons in display order, each with the practice that hangs under it. 0 keeps
+  /// the boundary at whole modules, which is how every course behaved before the column.
+  trialLessonCount     Int      @default(0) @map("trial_lesson_count")
   /// How many times a student may send one writing task to be checked, for the whole time they
   /// have access. Three is the first attempt and two rewrites.
   ///
@@ -358,6 +396,9 @@ model Course {
   /// course rather than on the task because it is a decision about what the course costs to run,
   /// not about one letter.
   writingChecksPerTask Int      @default(3) @map("writing_checks_per_task")
+  /// Те саме для усного завдання. Окреме поле, а не спільне: курс із самих усних завдань
+  /// може захотіти іншу цифру, ніж курс із листів, і коштують вони по-різному.
+  voiceChecksPerTask   Int      @default(3) @map("voice_checks_per_task")
   imageUrl             String?  @map("image_url")
   stripeProductId      String?  @map("stripe_product_id")
   stripePriceId        String?  @map("stripe_price_id")
@@ -433,6 +474,8 @@ model CourseMaterial {
   questions          Question[]
   lessonNotes        LessonNote[]
   writingCheckGrants WritingCheckGrant[]
+  voiceSubmissions   VoiceSubmission[]
+  voiceCheckGrants   VoiceCheckGrant[]
   practiceElements   PracticeElement[]
   resumePoints       CourseResumePoint[]
 
@@ -758,6 +801,11 @@ model PracticeElement {
   /// It goes to the checker and nowhere else. It names the very mistakes the text is about to
   /// be checked for, so no route a student can call may select it.
   checkerNote   String?             @map("checker_note")
+  /// Хто відповідає студентові в усному завданні: "Frau Berg, керівниця відділу".
+  ///
+  /// Окремий стовпець, а не рядок усередині `checkerNote`, бо нотатка - вільний текст
+  /// автора, і виколупувати з неї персонажа розбором було б ненадійно.
+  voicePersona  String?             @map("voice_persona")
   orderIndex    Int                 @default(0) @map("order_index")
   createdAt     DateTime            @default(now()) @map("created_at")
   updatedAt     DateTime            @updatedAt @map("updated_at")
@@ -767,6 +815,9 @@ model PracticeElement {
   submissions WritingSubmission[]
   recordings  SpeakingRecording[]
   checkGrants WritingCheckGrant[]
+
+  voiceSubmissions VoiceSubmission[]
+  voiceCheckGrants VoiceCheckGrant[]
 
   @@index([materialId, block, orderIndex])
   /// As above: a student only ever asks for what has been published. */
@@ -867,6 +918,106 @@ model WritingCheckGrant {
 
   @@index([userId, courseMaterialId, practiceElementId])
   @@map("writing_check_grants")
+}
+
+/// Одна усна відповідь студента і все, у що вона обійшлася.
+///
+/// Рядок з'являється ДО першого платного виклику, а не після останнього успішного.
+/// У `writing_submissions` рядок пишеться тільки на успіх, тож оплачений виклик, який
+/// потім упав, невидимий. Тут платних викликів два, і без цього правила невидимого
+/// стало б удвічі більше.
+///
+/// Стовпця з посиланням на аудіо тут немає і не повинно з'явитися. Обіцянка студентові -
+/// "запис видаляється одразу після перевірки" - тримається саме тим, що зберігати його
+/// нікуди: буфер із запиту йде в розшифровку і зникає разом із запитом. `SpeakingRecording`
+/// влаштований інакше навмисно: там запис і є робота студента, яку він слухає через тиждень.
+model VoiceSubmission {
+  id                String                @id @default(uuid())
+  userId            String                @map("user_id")
+  /// Практика, якій належить завдання. Дублює шлях через елемент навмисно: хаб рахує
+  /// блоки без join'а, як він це вже робить для листів.
+  courseMaterialId  String                @map("course_material_id")
+  practiceElementId String                @map("practice_element_id")
+  status            VoiceSubmissionStatus
+
+  /// Розшифровка. Порожня, доки розпізнавання не відповіло, і порожня назавжди, якщо
+  /// не відповіло.
+  transcript   String?
+  /// Скільки секунд аудіо пішло на розшифровку. ElevenLabs рахує гроші за тривалість,
+  /// і тиша рахується теж, тож одиниця витрат тут - секунди, а не символи.
+  ///
+  /// Береться з останнього слова розшифровки, бо це виміряна величина; заявлена браузером
+  /// тривалість - лише запасний варіант і обмежена згори.
+  audioSeconds Int?    @map("audio_seconds")
+  audioBytes   Int     @map("audio_bytes")
+  /// SHA-256 надісланих байтів. Той самий запис удруге повертає збережений результат:
+  /// подвійний клік або повтор після обриву зв'язку не має коштувати ні грошей, ні спроби.
+  audioHash    String  @map("audio_hash")
+  sttProvider  String? @map("stt_provider")
+  sttModel     String? @map("stt_model")
+
+  /// Оцінки за критеріями, як їх повернув перевірник.
+  assessment Json?
+  score      Int?
+  maxScore   Int?  @map("max_score")
+
+  /// Репліка персонажа, текстом. Текст зберігається завжди, аудіо - ніколи: повертаючись
+  /// до завдання, студент читає відповідь, а не слухає її заново.
+  replyText     String? @map("reply_text")
+  /// Скільки символів пішло на озвучення. Нуль, якщо озвучення вимкнене або впало.
+  replyTtsChars Int     @default(0) @map("reply_tts_chars")
+
+  /// Те саме, що й у листах: модель поруч із токенами, бо окремо вони нічого не означають.
+  model            String?
+  inputTokens      Int     @default(0) @map("input_tokens")
+  outputTokens     Int     @default(0) @map("output_tokens")
+  cacheWriteTokens Int     @default(0) @map("cache_write_tokens")
+  cacheReadTokens  Int     @default(0) @map("cache_read_tokens")
+
+  /// Чому не вийшло, якщо не вийшло. Для журналу, не для студента.
+  failureReason String?  @map("failure_reason")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseMaterial  CourseMaterial  @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
+  practiceElement PracticeElement @relation(fields: [practiceElementId], references: [id], onDelete: Cascade)
+
+  /// Той самий запис удруге не оплачується.
+  @@unique([userId, practiceElementId, audioHash])
+  /// Спроби одного завдання: і вікно, і найкращий результат.
+  @@index([userId, practiceElementId, createdAt])
+  /// Лічильник розшифровок, які нічим не закінчилися. Саме він зупиняє мугикання.
+  @@index([userId, status, createdAt])
+  /// Місячний запобіжник, рахований по всіх.
+  @@index([createdAt])
+  @@map("voice_submissions")
+}
+
+/// Додаткові усні спроби, видані викладачем.
+///
+/// Окрема модель, а не стовпець `kind` у `WritingCheckGrant`: викладач, який дозволив
+/// переписати лист, не повинен цим самим дозволити ще одну усну спробу, а розширення
+/// наявної моделі змінило б код, який уже працює.
+model VoiceCheckGrant {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  courseMaterialId  String   @map("course_material_id")
+  practiceElementId String   @map("practice_element_id")
+  /// Скільки спроб додано. Завжди додатне: викладач дає, ніколи не забирає.
+  extra             Int
+  /// Чому, словами викладача. Не показується нікому; воно тут, щоб видачу можна було пояснити.
+  reason            String?
+  grantedById       String?  @map("granted_by_id")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  material  CourseMaterial  @relation(fields: [courseMaterialId], references: [id], onDelete: Cascade)
+  element   PracticeElement @relation(fields: [practiceElementId], references: [id], onDelete: Cascade)
+  grantedBy User?           @relation("VoiceCheckGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, courseMaterialId, practiceElementId])
+  @@map("voice_check_grants")
 }
 
 /// What a student writes down for themselves while working through a lesson.
