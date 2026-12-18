@@ -7,6 +7,12 @@ export const courseFormFields = (
   description: values.description?.trim() ?? '',
   language: values.language,
   price: Number(values.price.trim()),
+  /**
+   * Нуль у обох полях - це "знижки немає", і саме тому вони шлються завжди: прибрати
+   * пропозицію мусить бути так само можливо, як її поставити.
+   */
+  opening_price: values.openingPrice?.trim() ? Number(values.openingPrice.trim()) : 0,
+  opening_seats: values.openingSeats?.trim() ? Number(values.openingSeats.trim()) : 0,
   level: values.level,
   /**
    * Sent only when the course really spans a range. The server validates it as a level, so

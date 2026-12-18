@@ -18,6 +18,7 @@ export const catalogFilterTabToApiQuery = (
     case 'integration':
       return { integration: true };
     /** Levels are matched on the course's own level, and never were on a tag. */
+    case 'A0':
     case 'A1':
     case 'A2':
     case 'B1':

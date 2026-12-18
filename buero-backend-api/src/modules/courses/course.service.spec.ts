@@ -35,7 +35,7 @@ describe("CourseService", () => {
     courseMaterial: { groupBy: jest.Mock; findMany: jest.Mock };
     materialAttachment: { findMany: jest.Mock };
     question: { groupBy: jest.Mock };
-    userCourseAccess: { findUnique: jest.Mock };
+    userCourseAccess: { findUnique: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
     $queryRaw: jest.Mock;
   };
   const courseRow = (over: Record<string, unknown> = {}) => ({
@@ -71,7 +71,11 @@ describe("CourseService", () => {
       materialAttachment: { findMany: jest.fn().mockResolvedValue([]) },
       // Which practice blocks each material has; none in these fixtures.
       question: { groupBy: jest.fn().mockResolvedValue([]) },
-      userCourseAccess: { findUnique: jest.fn() },
+      userCourseAccess: {
+        findUnique: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
       $queryRaw: jest.fn().mockResolvedValue([]),
     };
     const module: TestingModule = await Test.createTestingModule({

@@ -3,6 +3,7 @@ import type { CurrencySymbol } from '@/types/features/courseManagment/CoursePric
 
 export const COURSE_LEVEL_OPTIONS: Array<{ value: CourseLevel; label: string }> = [
   { value: '', label: 'Виберіть рівень' },
+  { value: 'A0', label: 'A0 (з нуля)' },
   { value: 'A1', label: 'A1' },
   { value: 'A2', label: 'A2' },
   { value: 'B1', label: 'B1' },

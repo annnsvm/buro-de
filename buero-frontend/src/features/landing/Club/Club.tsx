@@ -1,8 +1,10 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react';
+import { Check, CornerRightUp } from 'lucide-react';
 import { Container, Section, SectionTitle } from '@/components/layout';
-import { WaitlistForm } from '@/features/waitlist';
+import { Icon } from '@/components/ui';
+import { ICON_NAMES } from '@/helpers/iconNames';
+import { WaitlistDialog } from '@/features/waitlist';
 import {
   CLUB_FOUNDER_PRICE_EUR,
   CLUB_FOUNDER_QUARTER_PRICE_EUR,
@@ -12,21 +14,17 @@ import {
 } from '@/helpers/clubLinks';
 import Reveal from '../shared/Reveal';
 
-/**
- * Логотип Telegram (Simple Icons, CC0). Клуб живе в Telegram, і людина має впізнати це
- * одним поглядом, ще до того як прочитає текст.
- */
-const TelegramLogo: React.FC<{ className?: string }> = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden focusable="false">
-    <circle cx="12" cy="12" r="12" fill="#229ED9" />
-    <path
-      fill="#fff"
-      d="M5.43 11.87c3.5-1.52 5.83-2.53 7-3.01 3.33-1.39 4.02-1.63 4.47-1.64.1 0 .32.02.47.14.12.1.15.23.17.33.02.09.04.3.02.47-.18 1.9-.96 6.5-1.36 8.63-.17.9-.5 1.2-.82 1.23-.7.06-1.22-.46-1.9-.9-1.06-.7-1.65-1.13-2.68-1.8-1.18-.78-.42-1.21.26-1.91.18-.18 3.25-2.98 3.31-3.23 0-.03.01-.15-.06-.21-.07-.06-.17-.04-.25-.02-.1.02-1.79 1.14-5.06 3.35-.48.33-.91.49-1.3.48-.43-.01-1.25-.24-1.87-.44-.75-.24-1.35-.37-1.3-.79.03-.22.33-.44.9-.66z"
-    />
-  </svg>
-);
-
 const ITEM_KEYS = ['clubItemSpeaking', 'clubItemDaily', 'clubItemTopics', 'clubItemPeople'] as const;
+
+/**
+ * Скільки місяців у квартальному тарифі.
+ *
+ * Перекреслена сума поруч із ціною - це не «стара ціна», якої ніколи не було, а справжня
+ * вартість тих самих трьох місяців для того, хто платить щомісяця. Тому вона й рахується
+ * з помісячної ціни, а не пишеться руками: інакше одного дня ціну змінять в одному місці,
+ * і сайт почне обіцяти економію, якої немає.
+ */
+const MONTHS_IN_QUARTER = 3;
 
 const formatEur = (value: number, locale: string) =>
   new Intl.NumberFormat(locale.startsWith('uk') ? 'uk-UA' : 'en-GB', {
@@ -56,6 +54,14 @@ const Club: React.FC = () => {
           <h3 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
             {t('landing.clubTitle')}
           </h3>
+          <p className="inline-flex items-center gap-2 self-start rounded-full border border-white/20 bg-white/[0.06] px-4 py-2 text-sm font-semibold text-white/90">
+            <Icon
+              name={ICON_NAMES.TELEGRAM}
+              size={18}
+              className="shrink-0 text-[var(--color-accent-primary)]"
+            />
+            {t('landing.clubBadge')}
+          </p>
           <p className="max-w-[38rem] text-[1.1rem] leading-[1.55] text-white/80">
             {t('landing.clubDescription')}
           </p>
@@ -72,6 +78,9 @@ const Club: React.FC = () => {
               </li>
             ))}
           </ul>
+          <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">
+            {t('landing.clubWhere')}
+          </p>
         </Reveal>
 
         <Reveal delayMs={120}>
@@ -81,7 +90,7 @@ const Club: React.FC = () => {
                 {t('landing.clubStart')}
               </p>
               <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#229ED9]/15 py-1.5 pr-3 pl-1.5 text-sm font-semibold text-white">
-                <TelegramLogo className="h-6 w-6" />
+                <Icon name={ICON_NAMES.TELEGRAM} size={24} className="shrink-0" />
                 Telegram
               </span>
             </div>
@@ -92,6 +101,21 @@ const Club: React.FC = () => {
                     {formatEur(CLUB_FOUNDER_QUARTER_PRICE_EUR, locale)}
                   </span>
                   <span className="text-base text-white/70">{t('landing.clubPerQuarter')}</span>
+                </p>
+                <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+                  <span className="sr-only">{t('landing.clubInsteadOf')}</span>
+                  <s className="text-white/50">
+                    {formatEur(CLUB_FOUNDER_PRICE_EUR * MONTHS_IN_QUARTER, locale)}
+                  </s>
+                  <span className="rounded-full bg-[var(--color-accent-primary)]/20 px-2.5 py-0.5 font-semibold text-[var(--color-accent-primary)]">
+                    {t('landing.clubSaving', {
+                      saving: formatEur(
+                        CLUB_FOUNDER_PRICE_EUR * MONTHS_IN_QUARTER - CLUB_FOUNDER_QUARTER_PRICE_EUR,
+                        locale,
+                      ),
+                    })}
+                  </span>
+                  <span className="text-white/60">{t('landing.clubSavingWhy')}</span>
                 </p>
                 <p className="text-base text-white/80">
                   {t('landing.clubMonthlyOption', {
@@ -112,14 +136,35 @@ const Club: React.FC = () => {
                 {t('landing.clubPricePending')}
               </p>
             )}
-            <WaitlistForm topic="club" source="home-club" tone="dark" />
+            <WaitlistDialog
+              topic="club"
+              source="home-club"
+              label={t('landing.clubNotify')}
+              buttonClassName="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
+              title={t('waitlist.clubTitle')}
+            />
+            {/*
+             * Приписка від руки, і єдина на сайті.
+             *
+             * Подарунок - це те, що людина отримує за пошту просто зараз, а не в день
+             * відкриття, і сказати про нього треба біля кнопки, а не в листі, який прийде
+             * потім. Рукописний рядок навмисне випадає зі стилю сторінки: око чіпляється
+             * саме за нього, бо воно не схоже на решту написів.
+             */}
+            <p className="-mt-2 flex items-start gap-2 text-[var(--color-accent-primary)]">
+              <CornerRightUp size={20} strokeWidth={2.25} className="mt-1 shrink-0" aria-hidden />
+              <span className="font-[family-name:var(--font-hand)] text-[1.4rem] leading-[1.15]">
+                {t('landing.clubGift')}
+              </span>
+            </p>
             {CLUB_TELEGRAM_URL ? (
               <a
                 href={CLUB_TELEGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center rounded-full border border-white/40 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-white/10"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-white/40 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-white/10"
               >
+                <Icon name={ICON_NAMES.TELEGRAM} size={20} className="shrink-0" />
                 {t('landing.clubTelegram')}
               </a>
             ) : null}

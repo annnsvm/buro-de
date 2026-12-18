@@ -8,6 +8,8 @@ type BaseDialogProps = {
   openCloseAnimation?: boolean;
   onExitAnimationComplete?: () => void;
   contentClassName?: string;
+  /** Тло під вікном. Задається лише там, де вікно має бути помітнішим за сторінку. */
+  overlayClassName?: string;
   closeButtonClassName?: string;
   closeIconColor?: string;
   children: ReactNode;

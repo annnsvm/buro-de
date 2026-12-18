@@ -14,6 +14,10 @@ export type ApiCourseTreeResponse = {
   level?: string | null;
   /** Top of the level range, when the course covers more than one. */
   levelTo?: string | null;
+  openingPrice?: number | null;
+  opening_price?: number | null;
+  openingSeats?: number | null;
+  opening_seats?: number | null;
   trialModuleCount?: number | null;
   trial_module_count?: number | null;
   trialLessonCount?: number | null;

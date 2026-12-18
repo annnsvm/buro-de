@@ -15,12 +15,21 @@ import { deleteCourseCopy } from '@/features/course-managment/domain/deleteCours
 import { isCourseComingSoon } from '@/features/courses-catalog/isCourseComingSoon';
 import { prefetchCourseWorkspace } from '@/api/courseWorkspaceCache';
 import { requestCourseTrial } from '@/features/courses-catalog/courseTrialFlow';
-import { WaitlistForm } from '@/features/waitlist';
+import { WaitlistDialog } from '@/features/waitlist';
 import { useAppDispatch } from '@/redux/hooks';
 import { selectIsAuthenticated } from '@/redux/slices/auth';
 import { optimizeCloudinaryUrl } from '@/helpers/optimizeCloudinaryUrl';
 import type { CourseCardProps } from '@/types/features/courses-catalog/CourseCard.types';
 export type { CourseCardProps } from '@/types/features/courses-catalog/CourseCard.types';
+
+/**
+ * Чотири однакові слоти в підвалі кожної картки: заголовок (ціна або «готуємо»), тихий
+ * рядок під ним, головна кнопка, друга кнопка. Висота слотів однакова навіть тоді, коли
+ * слот порожній - саме через це «Повідомити, коли вийде» більше не стоїть вище за «Купити».
+ */
+const HEADLINE_ROW = 'flex min-h-9 flex-wrap items-baseline gap-x-2 gap-y-1';
+const NOTE_ROW = 'min-h-5 text-sm leading-5 text-[var(--color-text-secondary)]';
+const SECOND_ACTION_ROW = 'min-h-12';
 
 const CourseCard: FC<CourseCardProps> = (rawProps) => {
   const {
@@ -32,6 +41,7 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
     imageUrl,
     description,
     price,
+    openingOffer,
     lessonsCount,
     durationHours,
     rating,
@@ -55,10 +65,17 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
         .replace(',', '.'),
     ) || 69;
 
-  const displayPrice = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(cleanPrice);
+  const asEuro = (value: number) =>
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' }).format(value);
+
+  /**
+   * Знижку малює тільки сервер.
+   *
+   * Картка не рахує її сама і не вміє: або з відповіді прийшла пропозиція з живою ціною і
+   * живою кількістю місць, або жодної перекресленої ціни немає. Перекреслена ціна - це
+   * обіцянка, за яку магазин відповідає, і вона мусить збігатися з тим, що візьме каса.
+   */
+  const displayPrice = asEuro(openingOffer ? openingOffer.price : cleanPrice);
 
   
   const { pushUiModal } = useModal();
@@ -71,7 +88,6 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
   const [resolvedModuleCount, setResolvedModuleCount] = useState<number | null>(null);
   const [isLoadingDeleteInfo, setIsLoadingDeleteInfo] = useState(false);
   const [isDeletingCourse, setIsDeletingCourse] = useState(false);
-  const [waitlistOpen, setWaitlistOpen] = useState(false);
 
   const openCourseInfo = () => {
     pushUiModal({
@@ -86,6 +102,8 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
         imageUrl,
         description,
         price,
+        /** Без цього модалка показувала б звичайну ціну поруч зі знижкою на картці. */
+        openingOffer,
         lessonsCount,
         durationHours,
         rating,
@@ -171,28 +189,43 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
    */
   const waitlistActions = (
     <div className="flex w-full flex-col gap-2">
-      <p className="flex h-9 items-center text-xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
-        {t('courses.comingSoonTitle')}
-      </p>
-      {waitlistOpen ? (
-        <WaitlistForm topic="course" courseId={id} source="catalog-card" />
-      ) : (
-        <>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setWaitlistOpen(true);
-            }}
-            className={primaryButtonClassName}
-          >
-            {t('courses.notifyWhenOut')}
-          </button>
-          <p className="flex h-12 items-center justify-center text-center text-sm text-[var(--color-text-secondary)]">
-            {t('courses.comingSoonHint')}
+      {/**
+       * Панель рівно на висоту ціни й тихого рядка під нею.
+       *
+       * Доти тут було порожнє місце: курс, якого ще немає, не має ні ціни, ні кількості
+       * уроків, і картка поруч із готовими виглядала недоробленою, а не «ще не вийшов».
+       * Тепер місце ціни займає те єдине, що про такий курс правда: що він у роботі і
+       * про що він буде.
+       */}
+      <div className="flex h-16 flex-col justify-center gap-0.5 overflow-hidden rounded-2xl bg-[var(--color-surface-section)] px-4">
+        <p className="flex items-center gap-2 text-base leading-tight font-semibold text-[var(--color-neutral-darkest)]">
+          <span
+            aria-hidden
+            className="size-2 shrink-0 animate-pulse rounded-full bg-[var(--color-accent-primary)]"
+          />
+          {t('courses.comingSoonTitle')}
+        </p>
+        {description ? (
+          <p className="line-clamp-1 pl-4 text-xs leading-tight text-[var(--color-text-secondary)]">
+            {description}
           </p>
-        </>
-      )}
+        ) : null}
+      </div>
+      <WaitlistDialog
+        topic="course"
+        courseId={id}
+        source="catalog-card"
+        label={t('courses.notifyWhenOut')}
+        buttonClassName={primaryButtonClassName}
+        title={t('waitlist.courseTitle', { title })}
+      />
+      {/**
+       * Обіцянка стоїть під кнопкою, на місці, де в сусідніх картках друга кнопка.
+       * Над кнопкою вона читалася як умова, яку треба виконати, щоб натиснути.
+       */}
+      <p className={`${SECOND_ACTION_ROW} flex items-center justify-center text-center text-sm text-[var(--color-text-secondary)]`}>
+        {t('courses.comingSoonNote')}
+      </p>
     </div>
   );
 
@@ -200,25 +233,47 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
     waitlistActions
   ) : (
     <div className="flex w-full flex-col gap-2">
-      <p className="flex h-9 items-baseline justify-between gap-3">
+      <p className={HEADLINE_ROW}>
         <span className="text-2xl font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
           {displayPrice}
         </span>
-        <span className="text-xs text-[var(--color-text-secondary)]">{t('courses.priceOnce')}</span>
+        {openingOffer ? (
+          <>
+            <span className="sr-only">{t('courses.openingInsteadOf')}</span>
+            {/** Червона риска: саме вона читається як знижка, а не сірий дрібний напис. */}
+            <s className="text-base text-[var(--color-text-secondary)] [text-decoration-color:var(--color-primary)] [text-decoration-thickness:2px]">
+              {asEuro(openingOffer.fullPrice)}
+            </s>
+          </>
+        ) : null}
+      </p>
+      {/**
+       * Один тихий рядок під ціною: або скільки лишилося місць за ціною відкриття,
+       * або «один платіж, назавжди», коли пропозиції немає.
+       */}
+      <p className={`${NOTE_ROW} ${openingOffer ? 'font-semibold text-[var(--color-primary)]' : ''}`}>
+        {openingOffer
+          ? t('courses.openingSeatsLeft', {
+              count: openingOffer.seatsLeft,
+              seats: openingOffer.seats,
+            })
+          : t('courses.priceOnce')}
       </p>
       <button type="button" onClick={handleBuyClick} className={primaryButtonClassName}>
         {t('courses.buyCourse')}
       </button>
-      {canShowTrialButton ? (
-        <button
-          type="button"
-          onClick={handleTrialClick}
-          className={trialButtonClassName}
-          aria-label={t('courses.startTrialAria', { title })}
-        >
-          {t('courses.trial')}
-        </button>
-      ) : null}
+      <div className={SECOND_ACTION_ROW}>
+        {canShowTrialButton ? (
+          <button
+            type="button"
+            onClick={handleTrialClick}
+            className={trialButtonClassName}
+            aria-label={t('courses.startTrialAria', { title })}
+          >
+            {t('courses.trial')}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 
@@ -418,10 +473,14 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
             decoding="async"
           />
           {/**
-           * Nothing is drawn over the cover except the teacher's publication state. The
-           * level used to sit here as a pill; it now lives in the row of facts below,
-           * where it reads as information rather than as a sticker on the artwork.
+           * Стан курсу видно, не читаючи картки. Праворуч, бо ліворуч на обкладинках
+           * часто стоїть власний напис, а позначка вчительки про публікацію - зліва.
            */}
+          {comingSoon && variant !== 'teacher-catalog' ? (
+            <span className="absolute top-4 right-4 inline-flex items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-3.5 py-1.5 text-xs font-bold leading-none tracking-[0.08em] text-[var(--color-cod-gray-base)] uppercase shadow-sm">
+              {t('courses.comingSoonBadge')}
+            </span>
+          ) : null}
           <div className="absolute top-4 left-4 flex flex-wrap items-center gap-2">
             {showPublicationBadge ? (
               <span
@@ -435,32 +494,42 @@ const CourseCard: FC<CourseCardProps> = (rawProps) => {
               </span>
             ) : null}
           </div>
+
         </div>
         <div className="flex flex-1 flex-col p-5">
-          <h3 className="text-xl leading-snug font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
+          {/**
+           * Назва крупна і притиснута до верху, кнопки - до низу. Висоту під другий
+           * рядок назви більше не тримаємо порожньою: у картки з коротким заголовком
+           * між назвою і ціною зяяла діра. Рівняння лишилося, бо підвал у всіх карток
+           * однаковий і стоїть на дні, а не на відстані від заголовка.
+           */}
+          <h3 className="line-clamp-2 text-2xl leading-[1.15] font-semibold tracking-[-0.02em] text-[var(--color-neutral-darkest)]">
             {title}
           </h3>
 
-          <p className="mt-2 line-clamp-2 min-h-12 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-            {description}
-          </p>
-          <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-5 text-xs text-[var(--color-text-secondary)]">
-            <span className="font-semibold text-[var(--color-text-primary)]">{levelLabel}</span>
+          {/**
+           * Факти плашками під назвою. Опису тут немає: два речення, обрізані на
+           * півслові, нікого ще не переконали, а повний опис відкриває модалка.
+           */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center rounded-full bg-[var(--color-neutral-darkest)] px-2.5 py-1 text-xs font-bold leading-none text-[var(--color-text-on-accent)]">
+              {levelLabel}
+            </span>
             {comingSoon && variant !== 'teacher-catalog' ? null : (
               <>
-                <span className="flex items-center gap-1.5">
-                  <Icon name="icon-book" size={16} className="text-[var(--color-text-secondary)]" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-section)] px-2.5 py-1 text-xs font-medium leading-none text-[var(--color-text-primary)]">
+                  <Icon name="icon-book" size={13} />
                   {t('courses.lessonsCount', { count: lessonsCount })}
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <Icon name="icon-schedule" size={16} className="text-[var(--color-text-secondary)]" />
+                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-surface-section)] px-2.5 py-1 text-xs font-medium leading-none text-[var(--color-text-primary)]">
+                  <Icon name="icon-schedule" size={13} />
                   {durationHours}h
                 </span>
               </>
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-6">
             {buttonsComponent}
           </div>
         </div>

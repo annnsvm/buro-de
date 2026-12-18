@@ -74,6 +74,8 @@ export type CourseEditorCourseFormTabProps = {
   watchedLevel: string;
   watchedLevelTo: string;
   watchedPrice: string;
+  watchedOpeningPrice: string;
+  watchedOpeningSeats: string;
   priceCurrencySymbol: CurrencySymbol;
   setPriceCurrencySymbol: (v: CurrencySymbol) => void;
   setValue: UseFormSetValue<CreateCourseFormValues>;

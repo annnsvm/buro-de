@@ -2,6 +2,8 @@ import { useId, useState, type FC, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiInstance } from '@/api/apiInstance';
 import { API_ENDPOINTS } from '@/api/apiEndpoints';
+import { Check } from 'lucide-react';
+import { LEAD_MAGNET_FILENAME, LEAD_MAGNET_URL } from '@/helpers/leadMagnet';
 
 export type WaitlistFormProps = {
   topic: 'course' | 'club';
@@ -10,6 +12,11 @@ export type WaitlistFormProps = {
   source: string;
   /** "dark" - для темних блоків, де поле має бути світлим на прозорому тлі. */
   tone?: 'light' | 'dark';
+  /**
+   * Чи писати тут про подарунок. Вікно листа очікування малює його власною шапкою, і
+   * другий опис того самого поруч - це рівно той суцільний текст, який ніхто не читає.
+   */
+  gift?: boolean;
   className?: string;
 };
 
@@ -31,6 +38,7 @@ const WaitlistForm: FC<WaitlistFormProps> = ({
   courseId,
   source,
   tone = 'light',
+  gift = true,
   className = '',
 }) => {
   const { t, i18n } = useTranslation();
@@ -67,12 +75,43 @@ const WaitlistForm: FC<WaitlistFormProps> = ({
 
   if (status === 'done') {
     return (
-      <p
-        role="status"
-        className={`${className} text-sm font-semibold ${isDark ? 'text-white' : 'text-[var(--color-text-primary)]'}`}
-      >
-        {t('waitlist.done')}
-      </p>
+      <div role="status" className={`flex w-full flex-col gap-3 ${className}`}>
+        <div
+          className={`flex items-start gap-3 rounded-2xl p-4 ${
+            isDark ? 'bg-white/10' : 'bg-[var(--color-surface-background)]'
+          }`}
+        >
+          <span
+            aria-hidden
+            className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-primary)] text-white"
+          >
+            <Check size={16} strokeWidth={3} />
+          </span>
+          <p
+            className={`text-sm leading-[1.4] font-semibold ${isDark ? 'text-white' : 'text-[var(--color-text-primary)]'}`}
+          >
+            {t('waitlist.done')}
+          </p>
+        </div>
+        {LEAD_MAGNET_URL ? (
+          <>
+            <a
+              href={LEAD_MAGNET_URL}
+              download={LEAD_MAGNET_FILENAME}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-primary)] px-6 py-3 text-base font-semibold text-[var(--color-text-on-accent)] transition-colors hover:bg-[var(--color-primary-hover)]"
+            >
+              {t('waitlist.giftDownload')}
+            </a>
+            <p
+              className={`text-xs ${isDark ? 'text-white/70' : 'text-[var(--color-text-secondary)]'}`}
+            >
+              {t('waitlist.giftSaved')}
+            </p>
+          </>
+        ) : null}
+      </div>
     );
   }
 
@@ -84,6 +123,13 @@ const WaitlistForm: FC<WaitlistFormProps> = ({
       onKeyDown={(e) => e.stopPropagation()}
       className={`flex w-full flex-col gap-2 ${className}`}
     >
+      {gift && LEAD_MAGNET_URL ? (
+        <p
+          className={`text-sm leading-[1.45] ${isDark ? 'text-white/80' : 'text-[var(--color-text-secondary)]'}`}
+        >
+          {t('waitlist.giftPromise')}
+        </p>
+      ) : null}
       <label htmlFor={inputId} className="sr-only">
         {t('waitlist.emailLabel')}
       </label>

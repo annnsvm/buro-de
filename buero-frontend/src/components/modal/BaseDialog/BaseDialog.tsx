@@ -30,6 +30,7 @@ const BaseDialog: React.FC<BaseDialogProps> = ({
   openCloseAnimation = false,
   onExitAnimationComplete,
   contentClassName,
+  overlayClassName,
   closeButtonClassName,
   closeIconColor,
   children,
@@ -121,9 +122,15 @@ const BaseDialog: React.FC<BaseDialogProps> = ({
   ].join(' ');
   const defaultAnimatedPanelClass =
     'buero-dialog-panel-max relative w-full max-w-[480px] pointer-events-auto overflow-y-auto rounded-2xl bg-white p-6 lg:p-12';
+  /**
+   * Тло за замовчуванням лишається тим самим для всіх вікон; темніше просять окремо.
+   * Там, де вікно саме себе відкрило і має щось продати, сторінка під ним мусить
+   * відійти далі, ніж під звичайним діалогом, який людина відкрила сама.
+   */
   const overlayClass = [
     'buero-dialog-shell',
-    'fixed z-[10100] bg-black/40',
+    'fixed z-[10100]',
+    overlayClassName ?? 'bg-black/40',
     openCloseAnimation ? 'buero-dialog-overlay-animate' : '',
   ]
     .filter(Boolean)

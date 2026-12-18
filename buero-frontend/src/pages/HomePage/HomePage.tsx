@@ -6,9 +6,7 @@ import {
   LearningLoop,
   Pain,
   PlatformPreview,
-  QuizDemo,
   Teachers,
-  VocabularyDemo,
   WhatYouGet,
   WhyBuro,
 } from '@/features/landing';
@@ -25,9 +23,8 @@ const HomePage: React.FC = () => {
       <WhyBuro />
       {/* Курс пояснює, клуб дає з ким говорити - відповідь на біль, з якої почалася сторінка. */}
       <Club />
+      {/* Картка словника живе всередині кроку «Повторюй», тож окремий блок тут зайвий. */}
       <LearningLoop />
-      <VocabularyDemo />
-      <QuizDemo />
       <Teachers />
       <WhatYouGet />
       <Faq />

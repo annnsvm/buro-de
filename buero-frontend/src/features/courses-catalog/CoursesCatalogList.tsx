@@ -2,9 +2,8 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Container, Section } from '@/components/layout';
 import CourseCard from './CourseCard';
-import CatalogPathStep from './CatalogPathStep';
 import TeacherSortableCoursesGrid from './TeacherSortableCoursesGrid';
-import { buildCatalogSections, levelRangeLabel } from './catalogSections';
+import { buildCatalogSections } from './catalogSections';
 import type { CourseCardProps } from '@/types/features/courses-catalog/CourseCard.types';
 import { useAppDispatch, useAppSelector } from '@/redux/hooks';
 import { selectUserRole } from '@/redux/slices/user/userSelectors';
@@ -68,7 +67,7 @@ const CoursesCatalogList = ({
         {sections.map((section) => (
           <div key={section.id} className="flex flex-col gap-6">
             <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
-              <h2 className="text-3xl font-bold tracking-[-0.03em] text-[var(--color-text-primary)] sm:text-4xl">
+              <h2 className="font-[family-name:var(--font-heading)] text-[clamp(1.9rem,3.4vw,2.9rem)] leading-[1.05] font-bold tracking-[-0.04em] text-[var(--color-cod-gray-base)]">
                 {t(`courses.sections.${section.id}.title`)}
               </h2>
               <p className="max-w-sm text-sm leading-relaxed text-[var(--color-text-secondary)] sm:text-right">
@@ -80,15 +79,7 @@ const CoursesCatalogList = ({
               {section.courses.map((course, index) => {
                 const isRecommended = recommendedCourseIds.includes(course.id);
                 return (
-                  <li key={course.id} className="flex min-w-0 flex-col gap-3">
-                    {section.isPath ? (
-                      <CatalogPathStep
-                        step={index + 1}
-                        levelLabel={levelRangeLabel(course)}
-                        isRecommended={isRecommended}
-                        connected={index < section.courses.length - 1}
-                      />
-                    ) : null}
+                  <li key={course.id} className="flex min-w-0 flex-col">
                     <div
                       className={[
                         'flex flex-1 rounded-2xl transition-shadow',

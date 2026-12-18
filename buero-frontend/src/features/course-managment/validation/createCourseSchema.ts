@@ -8,7 +8,7 @@ const categorySchema = z.enum(['language', 'sociocultural'], {
   message: 'Категорія: language або sociocultural',
 });
 
-const levelSchema = z.enum(['A1', 'A2', 'B1', 'B2', 'C1'], {
+const levelSchema = z.enum(['A0', 'A1', 'A2', 'B1', 'B2', 'C1'], {
   message: 'Рівень: A1, A2, B1 або B2',
 });
 
@@ -31,6 +31,12 @@ export const createCourseSchema = z.object({
   category: categorySchema,
 
   price: z.string().trim(),
+  /**
+   * Ціна відкриття і скільки місць за нею. Обидва порожні - знижки немає, і сайт нічого
+   * не перекреслює. Рядки, а не числа, бо порожнє поле тут означає саме "немає", а не нуль.
+   */
+  openingPrice: z.string().trim().optional().or(z.literal('')),
+  openingSeats: z.string().trim().optional().or(z.literal('')),
   durationHours: z.string().trim().optional().or(z.literal('')),
   /**
    * Whether the hours above were typed rather than worked out.
@@ -82,6 +88,52 @@ export const createCourseSchema = z.object({
       path: ['price'],
       message: 'Ціна не може бути відʼємною',
     });
+  }
+
+  /**
+   * Ціна відкриття має сенс лише разом із кількістю місць і лише нижча за звичайну.
+   * Перекреслена ціна - це обіцянка покупцеві, тож напівзаповнена пропозиція мусить бути
+   * помилкою тут, а не тихо зникнути на сервері.
+   */
+  const openingPriceRaw = values.openingPrice?.trim() ?? '';
+  const openingSeatsRaw = values.openingSeats?.trim() ?? '';
+  const openingPriceGiven = openingPriceRaw !== '';
+  const openingSeatsGiven = openingSeatsRaw !== '';
+
+  if (openingPriceGiven !== openingSeatsGiven) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [openingPriceGiven ? 'openingSeats' : 'openingPrice'],
+      message: 'Ціна відкриття і кількість місць заповнюються разом',
+    });
+  }
+
+  if (openingPriceGiven) {
+    const opening = Number(openingPriceRaw);
+    if (Number.isNaN(opening) || opening <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openingPrice'],
+        message: 'Ціна відкриття має бути більшою за нуль',
+      });
+    } else if (opening >= n) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openingPrice'],
+        message: 'Ціна відкриття має бути нижчою за звичайну',
+      });
+    }
+  }
+
+  if (openingSeatsGiven) {
+    const seats = Number(openingSeatsRaw);
+    if (!Number.isInteger(seats) || seats <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['openingSeats'],
+        message: 'Кількість місць - ціле число, більше за нуль',
+      });
+    }
   }
 
   if (values.level === '') {

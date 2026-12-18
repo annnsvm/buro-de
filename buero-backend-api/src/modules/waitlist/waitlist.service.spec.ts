@@ -21,9 +21,24 @@ describe("WaitlistService", () => {
       upsertContact: jest.fn().mockResolvedValue(false),
       trackEvent: jest.fn().mockResolvedValue(false),
     };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const service = new WaitlistService(prisma as any, brevo as any);
-    return { service, prisma, brevo };
+    const config = {
+      get: jest.fn().mockReturnValue("https://buro-de.com"),
+    };
+    const mailer = {
+      getSiteUrl: jest.fn().mockReturnValue("https://buro-de.com"),
+      send: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new WaitlistService(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      prisma as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      brevo as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      config as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      mailer as any,
+    );
+    return { service, prisma, brevo, config, mailer };
   };
 
   it("записує на опублікований курс і нормалізує пошту", async () => {
@@ -52,6 +67,43 @@ describe("WaitlistService", () => {
     expect(brevo.trackEvent).toHaveBeenCalledWith(
       expect.objectContaining({ name: "waitlist_joined", email: "anna@example.com" }),
     );
+    expect(brevo.upsertContact).toHaveBeenCalledWith({
+      email: "anna@example.com",
+      attributes: { LANGUAGE: "uk", WAITLIST_COURSE: "A2.2" },
+    });
+  });
+
+  /**
+   * Подарунок віддає сама сторінка, одразу. Посилання в події - лише для листа тому, хто
+   * закрив вікно, не завантаживши файл.
+   */
+  it("кладе посилання на подарунок у подію", async () => {
+    const { service, brevo } = build({});
+
+    await service.join({ email: "a@b.com", topic: "club" });
+
+    expect(brevo.trackEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        properties: expect.objectContaining({
+          gift_url: "https://buro-de.com/downloads/buero-de-frazy.pdf",
+        }),
+      }),
+    );
+  });
+
+  /**
+   * Без цієї позначки в контакті розсилка в день відкриття спиралася б на історію подій:
+   * запис у базі є, а кому писати в Brevo - невідомо.
+   */
+  it("позначає в контакті, що людина чекає саме клуб", async () => {
+    const { service, brevo } = build({});
+
+    await service.join({ email: "a@b.com", topic: "club", source: "home-club" });
+
+    expect(brevo.upsertContact).toHaveBeenCalledWith({
+      email: "a@b.com",
+      attributes: { LANGUAGE: "uk", WAITLIST_CLUB: true },
+    });
   });
 
   it("не приймає курс, якого немає або який не опубліковано", async () => {

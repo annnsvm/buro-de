@@ -29,6 +29,29 @@ export class CreateCourseDto {
   price?: number;
 
   @ApiPropertyOptional({
+    example: 49,
+    description:
+      'Ціна для тих, кому ще дісталося місце з opening_seats. Мусить бути нижчою за price: ' +
+      'інакше знижки немає, і сайт її не показує. Коли місця закінчуються, ціною стає price, ' +
+      'і каса бере саме її.',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  opening_price?: number;
+
+  @ApiPropertyOptional({
+    example: 50,
+    description:
+      'Скільки місць продається за opening_price. Зайнятим вважається місце, за яке ' +
+      'заплатили: доступ, відкритий викладачем руками, місця не займає.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  opening_seats?: number;
+
+  @ApiPropertyOptional({
     default: false,
     description:
       'Чи це інтеграційний курс. Саме це поле розділяє каталог на "мова" та "інтеграція" ' +

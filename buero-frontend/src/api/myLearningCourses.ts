@@ -2,7 +2,10 @@ import { apiInstance } from '@/api/apiInstance';
 import { API_ENDPOINTS } from '@/api/apiEndpoints';
 import type { CoursesCatalogFilters } from '@/redux/slices/coursesCatalog/coursesCatalogSlice';
 import type { CourseInfoData } from '@/types/components/modal/UIModalType.types';
-import type { CourseCardProps } from '@/types/features/courses-catalog/CourseCard.types';
+import type {
+  CourseCardProps,
+  OpeningOffer,
+} from '@/types/features/courses-catalog/CourseCard.types';
 import type {
   CatalogCourse,
 } from '@/types/api/myLearningCourses.types';
@@ -49,6 +52,30 @@ const readIsPublished = (course: CatalogCourse): boolean | undefined => {
   return undefined;
 };
 
+/**
+ * The opening offer, taken from the server or not at all.
+ *
+ * Every field has to be a real number and the seats have to be left, because this is what
+ * decides whether a price gets struck through on the page. A half-built object from an
+ * older server must read as "no offer", never as a discount of zero.
+ */
+const readOpeningOffer = (course: CatalogCourse): OpeningOffer | null => {
+  const raw = course.opening_offer;
+  if (raw == null || typeof raw !== 'object') return null;
+  const offer = raw as Record<string, unknown>;
+  const price = Number(offer.price);
+  const fullPrice = Number(offer.full_price);
+  const seats = Number(offer.seats);
+  const seatsLeft = Number(offer.seats_left);
+  const sound =
+    [price, fullPrice, seats, seatsLeft].every(Number.isFinite) &&
+    price > 0 &&
+    price < fullPrice &&
+    seatsLeft > 0 &&
+    seatsLeft <= seats;
+  return sound ? { price, fullPrice, seats, seatsLeft } : null;
+};
+
 export const mapApiCourseToCourseInfo = (course: CatalogCourse): CourseInfoData => {
   const categoryRaw = String(course.category ?? 'language');
   const level = course.level != null ? String(course.level) : 'A1';
@@ -84,6 +111,7 @@ export const mapApiCourseToCourseInfo = (course: CatalogCourse): CourseInfoData 
           ? course.image_url
           : '/images/courses/course-1.webp',
     price: `€${Number.isFinite(priceNum) ? priceNum.toFixed(2) : '0.00'}`,
+    openingOffer: readOpeningOffer(course),
     lessonsCount:
       typeof course.lessonsCount === 'number'
         ? course.lessonsCount
@@ -144,6 +172,7 @@ export const mapApiCourseToCourseCard = (course: CatalogCourse): CourseCardProps
           ? course.image_url
           : '/images/courses/course-1.webp',
     price: `€${Number.isFinite(priceNum) ? priceNum.toFixed(2) : '0.00'}`,
+    openingOffer: readOpeningOffer(course),
     lessonsCount:
       typeof course.lessonsCount === 'number'
         ? course.lessonsCount
