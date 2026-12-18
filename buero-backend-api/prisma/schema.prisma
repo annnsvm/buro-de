@@ -1179,3 +1179,56 @@ model WaitlistEntry {
   @@index([courseId])
   @@map("waitlist_entries")
 }
+
+/// Учасник Büro.de Klub. Акаунт на платформі не потрібен: клуб купують за поштою,
+/// а входять у групу через бота, який прив'язує Telegram до цієї пошти.
+model ClubMember {
+  id               String    @id @default(uuid())
+  email            String    @unique
+  /// Код у посиланні t.me/<бот>?start=<код>. Знає лише той, хто оплатив.
+  joinCode         String    @unique @map("join_code")
+  /// Telegram-акаунт, який першим відкрив бота з цим кодом. Далі в групу пускаємо лише його.
+  telegramUserId   BigInt?   @unique @map("telegram_user_id")
+  telegramUsername String?   @map("telegram_username")
+  /// До якого моменту оплачено. Null - ще жодної успішної оплати.
+  paidUntil        DateTime? @map("paid_until")
+  /// Платив за ціною засновника. Ціна зберігається при продовженні без довгої перерви.
+  founder          Boolean   @default(false)
+  /// Нагадування й видалення - кожне раз на оплачений період; нова оплата їх обнуляє.
+  reminder3SentAt  DateTime? @map("reminder3_sent_at")
+  reminder1SentAt  DateTime? @map("reminder1_sent_at")
+  removedAt        DateTime? @map("removed_at")
+  winbackSentAt    DateTime? @map("winback_sent_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  payments ClubPayment[]
+
+  @@index([paidUntil])
+  @@map("club_members")
+}
+
+/// Оплата клубу через WayForPay. Окремо від payments, бо там платить користувач
+/// платформи за курс, а тут - будь-хто з поштою за період клубу.
+model ClubPayment {
+  id             String    @id @default(uuid())
+  memberId       String    @map("member_id")
+  orderReference String    @unique @map("order_reference")
+  /// "month" або "quarter".
+  plan           String
+  amount         Decimal   @db.Decimal(10, 2)
+  currency       String
+  /// pending / paid / failed / refunded
+  status         String
+  founderPrice   Boolean   @default(false) @map("founder_price")
+  /// Який період ця оплата відкрила. Заповнюється в момент оплати.
+  periodStart    DateTime? @map("period_start")
+  periodEnd      DateTime? @map("period_end")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  member ClubMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@map("club_payments")
+}

@@ -6,6 +6,7 @@ import {
   type WayForPayAcceptResponse,
   type WayForPayServiceUrlPayload,
 } from "../wayforpay/wayforpay.types";
+import { ClubService } from "../club/club.service";
 import { PaymentFulfillmentService } from "./payment-fulfillment.service";
 
 @Injectable()
@@ -16,6 +17,7 @@ export class WebhookService {
     private readonly prisma: PrismaService,
     private readonly wayForPay: WayForPayService,
     private readonly fulfillment: PaymentFulfillmentService,
+    private readonly club: ClubService,
   ) {}
 
   /**
@@ -80,6 +82,21 @@ export class WebhookService {
         return this.wayForPay.buildAcceptResponse(orderReference);
       }
       throw err;
+    }
+
+    /**
+     * Оплата клубу йде тим самим callback-ом WayForPay, але це окремий продукт з окремою
+     * таблицею: курс там ні до чого, і доступ відкриває бот, а не user_course_access.
+     */
+    if (this.club.isClubOrder(orderReference)) {
+      if (this.wayForPay.isApproved(status)) {
+        await this.club.markPaid(orderReference);
+      } else if (status === WAYFORPAY_STATUS.refunded) {
+        await this.club.markRefunded(orderReference);
+      } else if (!this.wayForPay.isPendingStatus(status)) {
+        await this.club.markFailed(orderReference);
+      }
+      return this.wayForPay.buildAcceptResponse(orderReference);
     }
 
     if (this.wayForPay.isApproved(status)) {

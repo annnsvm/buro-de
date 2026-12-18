@@ -371,7 +371,8 @@
     "clubSaving": "you save {{saving}}",
     "clubSavingWhy": "compared with paying monthly",
     "clubPerQuarter": "for 3 months",
-    "clubMonthlyOption": "or {{price}} per month"
+    "clubMonthlyOption": "or {{price}} per month",
+    "clubJoin": "Join the club"
   },
   "courses": {
     "buyCourse": "Buy Course",
@@ -986,5 +987,37 @@
     "privacy": "The address is only for the opening announcement. One click unsubscribes you from any email.",
     "courseTitle": "We will tell you when \"{{title}}\" is out",
     "clubTitle": "We will tell you when the club opens"
+  },
+  "clubPage": {
+    "how": "After payment our Telegram bot lets you into the private group. No platform account needed, just an email.",
+    "loading": "Loading prices…",
+    "offerError": "Could not load the prices. Refresh the page or try again a bit later.",
+    "opensOn": "Opening on {{date}} at 10:00 Berlin time",
+    "founderPreview": "Founding members pay {{quarter}} for 3 months or {{month}} a month. Leave your email and we will write to you first.",
+    "founderUntil": "Founder price until {{date}} inclusive. It stays yours when you renew.",
+    "plan_quarter": "3 months",
+    "plan_month": "1 month",
+    "quarterHint": "Recommended: a month is too short for a habit to stick",
+    "emailLabel": "Email to send your access to",
+    "pay": "Pay {{price}}",
+    "redirecting": "Redirecting to payment…",
+    "checkoutError": "Could not create the payment. Check your email and try again.",
+    "legalPrefix": "By clicking the button you agree to the",
+    "legalOffer": "public offer",
+    "noAutoRenew": "No automatic charges: you renew yourself, whenever you like."
+  },
+  "clubWelcome": {
+    "checking": "Checking your payment…",
+    "paidTitle": "You are in Büro.de Klub!",
+    "paidUntil": "Access paid until {{date}}.",
+    "howToJoin": "Press the button: our Telegram bot opens, gives you the group link and lets you in automatically.",
+    "join": "Join the club in Telegram",
+    "linkByEmail": "We will email you the group link as soon as it opens.",
+    "emailCopy": "We have also sent the same link to your email.",
+    "pendingTitle": "Payment is still processing",
+    "pendingText": "The bank has not confirmed the payment yet. As soon as it does, we will email you the club access. If nothing arrives within 15 minutes, write to burode452@gmail.com.",
+    "failedTitle": "Payment did not go through",
+    "failedText": "No money was charged. You can try again with another card.",
+    "tryAgain": "Try again"
   }
 }

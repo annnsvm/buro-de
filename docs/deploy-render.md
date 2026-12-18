@@ -78,6 +78,13 @@ Render PostgreSQL
 | `WAYFORPAY_MERCHANT_ACCOUNT` | Так | логін мерчанта з кабінету WayForPay |
 | `WAYFORPAY_MERCHANT_SECRET` | Так | secret key мерчанта |
 | `WAYFORPAY_MERCHANT_DOMAIN` | Так | домен рівно як зареєстрований у WayForPay, без протоколу |
+| `TELEGRAM_BOT_TOKEN` | Для клубу | токен бота клубу від @BotFather, див. [modules/club.md](./modules/club.md) |
+| `TELEGRAM_BOT_USERNAME` | Для клубу | ім'я бота без @ |
+| `TELEGRAM_CLUB_CHAT_ID` | Для клубу | ID закритої групи учасників |
+| `TELEGRAM_WEBHOOK_SECRET` | Для клубу | довгий випадковий рядок |
+| `TELEGRAM_WEBHOOK_URL` | Для клубу | `https://buro-de.onrender.com/api/telegram/webhook` |
+| `CLUB_CRON_SECRET` | Для клубу | довгий випадковий рядок, той самий у секретах GitHub Actions |
+| `CLUB_SALES_OPEN_AT` | Ні | коли відкрити продаж клубу (ISO), за замовчуванням 2027-01-05T09:00:00Z |
 | `WAYFORPAY_SERVICE_URL` | Так | `https://buro-de.onrender.com/api/webhooks/wayforpay` |
 | `WAYFORPAY_CURRENCY` | Ні | `EUR` |
 | `WAYFORPAY_RETURN_URL` | Ні | типово `${WAYFORPAY_SERVICE_URL}/return` |

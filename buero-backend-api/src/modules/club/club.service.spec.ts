@@ -1,0 +1,295 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { ForbiddenException, UnauthorizedException } from "@nestjs/common";
+import { ClubService } from "./club.service";
+
+/**
+ * Клуб продає доступ у Telegram-групу. Тут перевіряємо те, що б'є по грошах і по
+ * людях: період додається рівно раз, у групу пускає лише того, хто заплатив,
+ * а той, у кого скінчилось, отримує нагадування і виходить з групи один раз.
+ */
+type Member = {
+  id: string;
+  email: string;
+  joinCode: string;
+  telegramUserId: bigint | null;
+  telegramUsername: string | null;
+  paidUntil: Date | null;
+  founder: boolean;
+  reminder3SentAt: Date | null;
+  reminder1SentAt: Date | null;
+  removedAt: Date | null;
+  winbackSentAt: Date | null;
+};
+
+const member = (over: Partial<Member> = {}): Member => ({
+  id: "m1",
+  email: "anna@example.com",
+  joinCode: "code123",
+  telegramUserId: null,
+  telegramUsername: null,
+  paidUntil: null,
+  founder: false,
+  reminder3SentAt: null,
+  reminder1SentAt: null,
+  removedAt: null,
+  winbackSentAt: null,
+  ...over,
+});
+
+const inRange = (value: Date | null, range: any): boolean => {
+  if (range === undefined) return true;
+  if (range === null) return value === null;
+  if (range && typeof range === "object" && "not" in range) {
+    return range.not === null ? value !== null : true;
+  }
+  if (value === null) return false;
+  const t = value.getTime();
+  if (range.gt && !(t > range.gt.getTime())) return false;
+  if (range.lte && !(t <= range.lte.getTime())) return false;
+  return true;
+};
+
+function build(opts: { members?: Member[]; payments?: any[]; chatId?: string | null } = {}) {
+  const members: Member[] = opts.members ?? [];
+  const payments: any[] = opts.payments ?? [];
+
+  const findMember = (where: any) =>
+    members.find(
+      (m) =>
+        (where.id === undefined || m.id === where.id) &&
+        (where.email === undefined || m.email === where.email) &&
+        (where.joinCode === undefined || m.joinCode === where.joinCode) &&
+        (where.telegramUserId === undefined || m.telegramUserId === where.telegramUserId),
+    ) ?? null;
+
+  const prisma: any = {
+    clubMember: {
+      count: jest.fn(async ({ where }: any) => members.filter((m) => m.founder === where.founder).length),
+      findUnique: jest.fn(async ({ where }: any) => findMember(where)),
+      findUniqueOrThrow: jest.fn(async ({ where }: any) => findMember(where)),
+      upsert: jest.fn(async ({ where, create }: any) => {
+        const found = findMember(where);
+        if (found) return found;
+        const created = member({ id: `m${members.length + 1}`, ...create });
+        members.push(created);
+        return created;
+      }),
+      update: jest.fn(async ({ where, data }: any) => {
+        const found = findMember(where)!;
+        Object.assign(found, data);
+        return found;
+      }),
+      findMany: jest.fn(async ({ where }: any) =>
+        members.filter(
+          (m) =>
+            inRange(m.paidUntil, where.paidUntil) &&
+            (where.reminder3SentAt === undefined || m.reminder3SentAt === where.reminder3SentAt) &&
+            (where.reminder1SentAt === undefined || m.reminder1SentAt === where.reminder1SentAt) &&
+            (where.winbackSentAt === undefined || m.winbackSentAt === where.winbackSentAt) &&
+            inRange(m.removedAt, where.removedAt),
+        ),
+      ),
+    },
+    clubPayment: {
+      create: jest.fn(async ({ data }: any) => {
+        const p = { id: `p${payments.length + 1}`, ...data };
+        payments.push(p);
+        return p;
+      }),
+      delete: jest.fn(),
+      findUnique: jest.fn(async ({ where }: any) => {
+        const p = payments.find((x) => x.orderReference === where.orderReference);
+        return p ? { ...p, member: findMember({ id: p.memberId }) } : null;
+      }),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const p = payments.find(
+          (x) =>
+            (where.id === undefined || x.id === where.id) &&
+            (where.orderReference === undefined || x.orderReference === where.orderReference) &&
+            (where.status === undefined ||
+              (typeof where.status === "string"
+                ? x.status === where.status
+                : x.status !== where.status.not)),
+        );
+        if (!p) return { count: 0 };
+        Object.assign(p, data);
+        return { count: 1 };
+      }),
+      update: jest.fn(),
+    },
+  };
+  prisma.$transaction = jest.fn(async (fn: any) => fn(prisma));
+
+  const config = {
+    get: jest.fn((key: string) =>
+      ({ CLUB_SALES_OPEN_AT: "2027-01-05T09:00:00Z", CLUB_CRON_SECRET: "s3cret" })[key],
+    ),
+  };
+  const wayForPay = {
+    getDefaultCurrency: () => "EUR",
+    generateOrderReference: () => "bd-1-abc",
+    createPaymentPageUrl: jest.fn().mockResolvedValue("https://secure.wayforpay.com/page"),
+    getReturnUrl: () => "https://api/return",
+    getServiceUrl: () => "https://api/webhook",
+    isConfigured: () => false,
+  };
+  const telegram = {
+    startLink: (code: string) => `https://t.me/BuroDeKlubBot?start=${code}`,
+    clubChatId: () => (opts.chatId === undefined ? "-100500" : opts.chatId),
+    sendMessage: jest.fn().mockResolvedValue({}),
+    createJoinRequestLink: jest.fn().mockResolvedValue("https://t.me/+invite"),
+    approveJoinRequest: jest.fn().mockResolvedValue(true),
+    declineJoinRequest: jest.fn().mockResolvedValue(true),
+    removeFromClub: jest.fn().mockResolvedValue(true),
+  };
+  const mailer = {
+    getSiteUrl: () => "https://www.buro-de.com",
+    send: jest.fn().mockResolvedValue(undefined),
+  };
+  const brevo = {
+    upsertContact: jest.fn().mockResolvedValue(true),
+    trackEvent: jest.fn().mockResolvedValue(true),
+  };
+
+  const service = new ClubService(
+    prisma,
+    config as any,
+    wayForPay as any,
+    telegram as any,
+    mailer as any,
+    brevo as any,
+  );
+  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments };
+}
+
+describe("ClubService", () => {
+  const opening = new Date("2027-01-05T10:00:00Z");
+
+  it("does not sell before the opening", async () => {
+    const { service } = build();
+    await expect(
+      service.createCheckout({
+        email: "a@b.c",
+        plan: "quarter",
+        now: new Date("2027-01-04T10:00:00Z"),
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("charges the founder price for three months before the deadline", async () => {
+    const { service, payments, wayForPay } = build();
+    const result = await service.createCheckout({
+      email: " Anna@Example.com ",
+      plan: "quarter",
+      now: opening,
+    });
+    expect(result.order_reference).toBe("club-bd-1-abc");
+    expect(payments[0]).toMatchObject({ amount: 29, founderPrice: true, plan: "quarter" });
+    expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 29, clientEmail: "anna@example.com" }),
+    );
+  });
+
+  it("charges the regular price after 15 January", async () => {
+    const { service, payments } = build();
+    await service.createCheckout({
+      email: "a@b.c",
+      plan: "month",
+      now: new Date("2027-01-16T10:00:00Z"),
+    });
+    expect(payments[0]).toMatchObject({ amount: 19, founderPrice: false });
+  });
+
+  it("adds the paid period exactly once, however many times payment is confirmed", async () => {
+    const m = member();
+    const { service, members, mailer, brevo } = build({
+      members: [m],
+      payments: [
+        { id: "p1", memberId: "m1", orderReference: "club-x", plan: "quarter", amount: 29, status: "pending", founderPrice: true },
+      ],
+    });
+
+    await service.markPaid("club-x", opening);
+    await service.markPaid("club-x", opening);
+
+    expect(members[0].paidUntil?.toISOString()).toBe("2027-04-05T10:00:00.000Z");
+    expect(members[0].founder).toBe(true);
+    expect(mailer.send).toHaveBeenCalledTimes(1);
+    expect(brevo.upsertContact).toHaveBeenCalledWith(
+      expect.objectContaining({
+        attributes: expect.objectContaining({ CLUB_ACTIVE: true, CLUB_UNTIL: "2027-04-05" }),
+      }),
+    );
+  });
+
+  it("binds Telegram on /start and sends a join link", async () => {
+    const m = member({ paidUntil: new Date("2027-04-05T10:00:00Z") });
+    const { service, members, telegram } = build({ members: [m] });
+
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 42, type: "private" }, from: { id: 42 }, text: "/start code123" } },
+      opening,
+    );
+
+    expect(members[0].telegramUserId).toBe(BigInt(42));
+    expect(telegram.sendMessage).toHaveBeenCalledWith(
+      BigInt(42),
+      expect.stringContaining("Ти в клубі"),
+      [{ text: "Увійти в клуб", url: "https://t.me/+invite" }],
+    );
+  });
+
+  it("does not let a second account take someone else's code", async () => {
+    const m = member({ telegramUserId: BigInt(7), paidUntil: new Date("2027-04-05T10:00:00Z") });
+    const { service, members, telegram } = build({ members: [m] });
+
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 9, type: "private" }, from: { id: 9 }, text: "/start code123" } },
+      opening,
+    );
+
+    expect(members[0].telegramUserId).toBe(BigInt(7));
+    expect(telegram.createJoinRequestLink).not.toHaveBeenCalled();
+  });
+
+  it("approves a join request only from a paid member", async () => {
+    const paid = member({ telegramUserId: BigInt(42), paidUntil: new Date("2027-04-05T10:00:00Z") });
+    const { service, telegram } = build({ members: [paid] });
+
+    await service.handleTelegramUpdate(
+      { chat_join_request: { chat: { id: -100500 }, from: { id: 42 } } },
+      opening,
+    );
+    await service.handleTelegramUpdate(
+      { chat_join_request: { chat: { id: -100500 }, from: { id: 99 } } },
+      opening,
+    );
+
+    expect(telegram.approveJoinRequest).toHaveBeenCalledWith(BigInt(42));
+    expect(telegram.declineJoinRequest).toHaveBeenCalledWith(BigInt(99));
+  });
+
+  it("reminds, removes and invites back, each step once", async () => {
+    const now = new Date("2027-04-03T12:00:00Z");
+    const soon = member({ id: "a", email: "a@x", joinCode: "a", telegramUserId: BigInt(1), paidUntil: new Date("2027-04-05T10:00:00Z") });
+    const tomorrow = member({ id: "b", email: "b@x", joinCode: "b", telegramUserId: BigInt(2), paidUntil: new Date("2027-04-04T10:00:00Z") });
+    const over = member({ id: "c", email: "c@x", joinCode: "c", telegramUserId: BigInt(3), paidUntil: new Date("2027-04-02T10:00:00Z") });
+    const longGone = member({ id: "d", email: "d@x", joinCode: "d", telegramUserId: BigInt(4), paidUntil: new Date("2027-03-20T10:00:00Z"), removedAt: new Date("2027-03-20T11:00:00Z") });
+    const { service, telegram } = build({ members: [soon, tomorrow, over, longGone] });
+
+    const first = await service.runDaily(now);
+    const second = await service.runDaily(now);
+
+    expect(first).toEqual({ reminded3: 1, reminded1: 1, removed: 1, winback: 1 });
+    expect(second).toEqual({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
+    expect(telegram.removeFromClub).toHaveBeenCalledTimes(1);
+    expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(3));
+  });
+
+  it("guards the scheduler with a secret", () => {
+    const { service } = build();
+    expect(() => service.assertCronSecret("wrong")).toThrow(UnauthorizedException);
+    expect(() => service.assertCronSecret(undefined)).toThrow(UnauthorizedException);
+    expect(() => service.assertCronSecret("s3cret")).not.toThrow();
+  });
+});

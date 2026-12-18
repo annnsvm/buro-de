@@ -1,0 +1,161 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+
+/** Скільки чекати на Telegram. Webhook WayForPay не має стояти через чужий сервіс. */
+const TIMEOUT_MS = 8000;
+
+export type InlineButton = { text: string; url: string };
+
+/**
+ * Тонка обгортка над Bot API.
+ *
+ * Жоден метод не кидає виняток: оплата, нагадування й щоденна перевірка мусять
+ * доходити до кінця, навіть якщо Telegram недоступний. Назовні йде результат або null,
+ * а причина - в лог.
+ */
+@Injectable()
+export class TelegramService {
+  private readonly logger = new Logger(TelegramService.name);
+
+  constructor(private readonly config: ConfigService) {}
+
+  private token(): string | null {
+    return this.config.get<string>("TELEGRAM_BOT_TOKEN")?.trim() || null;
+  }
+
+  isConfigured(): boolean {
+    return Boolean(this.token());
+  }
+
+  /** Ім'я бота без @, для посилань t.me/<бот>?start=<код>. */
+  botUsername(): string | null {
+    return (
+      this.config.get<string>("TELEGRAM_BOT_USERNAME")?.trim().replace(/^@/, "") ||
+      null
+    );
+  }
+
+  /** Закрита група учасників. Порожньо, поки бота не додали в групу. */
+  clubChatId(): string | null {
+    return this.config.get<string>("TELEGRAM_CLUB_CHAT_ID")?.trim() || null;
+  }
+
+  webhookSecret(): string | null {
+    return this.config.get<string>("TELEGRAM_WEBHOOK_SECRET")?.trim() || null;
+  }
+
+  startLink(code: string): string | null {
+    const bot = this.botUsername();
+    return bot ? `https://t.me/${bot}?start=${encodeURIComponent(code)}` : null;
+  }
+
+  async call<T = unknown>(
+    method: string,
+    body: Record<string, unknown>,
+  ): Promise<T | null> {
+    const token = this.token();
+    if (!token) return null;
+
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        result?: T;
+        description?: string;
+      } | null;
+      if (data?.ok) return (data.result ?? (true as T)) as T;
+      this.logger.warn(
+        `Telegram ${method} -> ${response.status} ${data?.description ?? ""}`.trim(),
+      );
+      return null;
+    } catch (error) {
+      this.logger.warn(
+        `Telegram ${method} не відповів: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
+  sendMessage(
+    chatId: string | number | bigint,
+    text: string,
+    buttons?: InlineButton[],
+  ): Promise<unknown> {
+    return this.call("sendMessage", {
+      chat_id: chatId.toString(),
+      text,
+      link_preview_options: { is_disabled: true },
+      ...(buttons?.length
+        ? { reply_markup: { inline_keyboard: buttons.map((b) => [b]) } }
+        : {}),
+    });
+  }
+
+  /**
+   * Посилання в групу із заявкою на вступ.
+   *
+   * Не одноразове посилання, а саме заявка: переслане чуже посилання нікого не впустить,
+   * бо бот схвалює лише того, чий Telegram прив'язаний до оплати.
+   */
+  async createJoinRequestLink(name: string): Promise<string | null> {
+    const chatId = this.clubChatId();
+    if (!chatId) return null;
+    const result = await this.call<{ invite_link?: string }>(
+      "createChatInviteLink",
+      {
+        chat_id: chatId,
+        name: name.slice(0, 32),
+        creates_join_request: true,
+        expire_date: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
+      },
+    );
+    return result?.invite_link ?? null;
+  }
+
+  approveJoinRequest(userId: bigint): Promise<unknown> {
+    return this.call("approveChatJoinRequest", {
+      chat_id: this.clubChatId(),
+      user_id: userId.toString(),
+    });
+  }
+
+  declineJoinRequest(userId: bigint): Promise<unknown> {
+    return this.call("declineChatJoinRequest", {
+      chat_id: this.clubChatId(),
+      user_id: userId.toString(),
+    });
+  }
+
+  /**
+   * Прибрати з групи так, щоб людина могла повернутися після нової оплати.
+   * Бан і одразу розбан - стандартний спосіб Bot API «вивести» учасника.
+   */
+  async removeFromClub(userId: bigint): Promise<boolean> {
+    const chatId = this.clubChatId();
+    if (!chatId) return false;
+    const banned = await this.call("banChatMember", {
+      chat_id: chatId,
+      user_id: userId.toString(),
+    });
+    await this.call("unbanChatMember", {
+      chat_id: chatId,
+      user_id: userId.toString(),
+      only_if_banned: true,
+    });
+    return banned !== null;
+  }
+
+  /** Підписати бота на webhook. Викликається при старті, якщо все налаштовано. */
+  setWebhook(url: string, secret: string): Promise<unknown> {
+    return this.call("setWebhook", {
+      url,
+      secret_token: secret,
+      allowed_updates: ["message", "chat_join_request", "my_chat_member"],
+    });
+  }
+}

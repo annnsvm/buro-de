@@ -1,0 +1,31 @@
+# Щоденна перевірка Büro.de Klub: нагадування про продовження, видалення з групи тих,
+# у кого скінчився оплачений період, і лист-повернення через 2 дні.
+#
+# Запускається щогодини, бо Render може спати і перший запит його лише будить. Сама
+# перевірка ідемпотентна: кожен крок позначається в учасника й не повторюється.
+#
+# Потрібні секрети репозиторію (Settings -> Secrets and variables -> Actions):
+#   CLUB_CRON_URL     https://buro-de.onrender.com/api/club/cron
+#   CLUB_CRON_SECRET  той самий рядок, що й CLUB_CRON_SECRET на Render
+name: Club daily
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run club checks
+        env:
+          CLUB_CRON_URL: ${{ secrets.CLUB_CRON_URL }}
+          CLUB_CRON_SECRET: ${{ secrets.CLUB_CRON_SECRET }}
+        run: |
+          if [ -z "$CLUB_CRON_URL" ] || [ -z "$CLUB_CRON_SECRET" ]; then
+            echo "CLUB_CRON_URL or CLUB_CRON_SECRET is not set, skipping"
+            exit 0
+          fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors \
+            --max-time 120 -X POST -H "x-cron-secret: $CLUB_CRON_SECRET" "$CLUB_CRON_URL"

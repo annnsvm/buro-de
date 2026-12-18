@@ -1,15 +1,18 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CornerRightUp } from 'lucide-react';
 import { Container, Section, SectionTitle } from '@/components/layout';
 import { Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
+import { Link } from 'react-router-dom';
 import { WaitlistDialog } from '@/features/waitlist';
+import { ROUTES } from '@/helpers/routes';
 import {
   CLUB_FOUNDER_PRICE_EUR,
   CLUB_FOUNDER_QUARTER_PRICE_EUR,
   CLUB_REGULAR_PRICE_EUR,
   CLUB_REGULAR_QUARTER_PRICE_EUR,
+  CLUB_PUBLIC_SALES_FROM,
   CLUB_TELEGRAM_URL,
 } from '@/helpers/clubLinks';
 import Reveal from '../shared/Reveal';
@@ -43,6 +46,7 @@ const formatEur = (value: number, locale: string) =>
 const Club: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language ?? 'uk';
+  const [salesOpen] = useState(() => Date.now() >= CLUB_PUBLIC_SALES_FROM.getTime());
 
   return (
     <Section id="club" className="bg-[var(--color-cod-gray-base)] py-16 text-white sm:py-20">
@@ -136,13 +140,22 @@ const Club: React.FC = () => {
                 {t('landing.clubPricePending')}
               </p>
             )}
-            <WaitlistDialog
-              topic="club"
-              source="home-club"
-              label={t('landing.clubNotify')}
-              buttonClassName="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
-              title={t('waitlist.clubTitle')}
-            />
+            {salesOpen ? (
+              <Link
+                to={ROUTES.CLUB}
+                className="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
+              >
+                {t('landing.clubJoin')}
+              </Link>
+            ) : (
+              <WaitlistDialog
+                topic="club"
+                source="home-club"
+                label={t('landing.clubNotify')}
+                buttonClassName="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
+                title={t('waitlist.clubTitle')}
+              />
+            )}
             {/*
              * Приписка від руки, і єдина на сайті.
              *

@@ -28,6 +28,8 @@ const TermsOfServicePage = lazy(() => import('../pages/TermsOfServicePage/TermsO
 const CookiesPolicyPage = lazy(() => import('../pages/CookiesPolicyPage/CookiesPolicyPage'));
 const PaymentPolicyPage = lazy(() => import('../pages/PaymentPolicyPage/PaymentPolicyPage'));
 const PublicOfferPage = lazy(() => import('../pages/PublicOfferPage/PublicOfferPage'));
+const ClubPage = lazy(() => import('../pages/ClubPage/ClubPage'));
+const ClubWelcomePage = lazy(() => import('../pages/ClubWelcomePage/ClubWelcomePage'));
 
 export const router = createBrowserRouter([
   {
@@ -119,6 +121,14 @@ export const router = createBrowserRouter([
           {
             path: ROUTES.OFFER,
             element: <PublicOfferPage />,
+          },
+          {
+            path: ROUTES.CLUB,
+            element: <ClubPage />,
+          },
+          {
+            path: ROUTES.CLUB_WELCOME,
+            element: <ClubWelcomePage />,
           },
           {
             path: ROUTES.MY_LEARNING,
