@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react';
+import { Check, CornerRightUp } from 'lucide-react';
 import { Container, Section, SectionTitle } from '@/components/layout';
 import { Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
@@ -137,6 +137,20 @@ const Club: React.FC = () => {
               buttonClassName="inline-flex w-full items-center justify-center rounded-full bg-[var(--color-accent-primary)] px-6 py-3 text-base font-semibold text-[var(--color-cod-gray-base)] transition-colors hover:brightness-110"
               title={t('waitlist.clubTitle')}
             />
+            {/*
+             * Приписка від руки, і єдина на сайті.
+             *
+             * Подарунок - це те, що людина отримує за пошту просто зараз, а не в день
+             * відкриття, і сказати про нього треба біля кнопки, а не в листі, який прийде
+             * потім. Рукописний рядок навмисне випадає зі стилю сторінки: око чіпляється
+             * саме за нього, бо воно не схоже на решту написів.
+             */}
+            <p className="-mt-2 flex items-start gap-2 text-[var(--color-accent-primary)]">
+              <CornerRightUp size={20} strokeWidth={2.25} className="mt-1 shrink-0" aria-hidden />
+              <span className="font-[family-name:var(--font-hand)] text-[1.4rem] leading-[1.15]">
+                {t('landing.clubGift')}
+              </span>
+            </p>
             {CLUB_TELEGRAM_URL ? (
               <a
                 href={CLUB_TELEGRAM_URL}

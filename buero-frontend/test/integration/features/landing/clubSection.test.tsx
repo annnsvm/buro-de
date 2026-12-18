@@ -69,6 +69,19 @@ describe('Club section', () => {
     expect(struck?.parentElement?.textContent).toContain('проти помісячної оплати');
   });
 
+  /**
+   * Подарунок - єдина причина лишити пошту просто зараз, і обіцяти його треба біля кнопки.
+   * Якщо рядок зникне, людина дізнається про PDF лише з листа, тобто вже після того, як
+   * вирішила, залишати пошту чи ні.
+   */
+  it('обіцяє подарунок просто під кнопкою листа очікування', () => {
+    renderWithProviders(<Club />);
+
+    const gift = screen.getByText('Отримай подарунок: 50 фраз, які рятують');
+    expect(gift).toBeVisible();
+    expect(gift.className).toContain('var(--font-hand)');
+  });
+
   /** The separator the landing page never uses must not creep back in here. */
   it('keeps the middot out of the opening line', () => {
     renderWithProviders(<Club />);
