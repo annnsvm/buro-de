@@ -13,7 +13,12 @@ import { WaitlistDialog } from '@/features/waitlist';
 /** Номер оплати живе тут, поки людина на WayForPay: той не гарантує, що поверне його в адресі. */
 export const CLUB_ORDER_KEY = 'club_order_reference';
 
-const ITEM_KEYS = ['clubItemSpeaking', 'clubItemDaily', 'clubItemTopics', 'clubItemPeople'] as const;
+const ITEM_KEYS = [
+  'clubItemSpeaking',
+  'clubItemDaily',
+  'clubItemTopics',
+  'clubItemPeople',
+] as const;
 
 const formatEur = (value: number, locale: string) =>
   new Intl.NumberFormat(locale.startsWith('uk') ? 'uk-UA' : 'en-GB', {
@@ -72,7 +77,9 @@ const ClubPage: React.FC = () => {
   };
 
   return (
-    <Section className="bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white">
+    <Section
+      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white ${offer?.sales_open ? 'lg:pt-48' : ''}`}
+    >
       <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start lg:gap-14">
         <div className="flex flex-col gap-5">
           <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
@@ -86,24 +93,42 @@ const ClubPage: React.FC = () => {
           </p>
           <ul className="flex flex-col gap-3">
             {ITEM_KEYS.map((key) => (
-              <li key={key} className="flex items-start gap-3 text-[1rem] leading-[1.45] text-white/90">
-                <Check size={20} strokeWidth={2.5} className="mt-0.5 shrink-0 text-[var(--color-accent-primary)]" aria-hidden />
+              <li
+                key={key}
+                className="flex items-start gap-3 text-[1rem] leading-[1.45] text-white/90"
+              >
+                <Check
+                  size={20}
+                  strokeWidth={2.5}
+                  className="mt-0.5 shrink-0 text-[var(--color-accent-primary)]"
+                  aria-hidden
+                />
                 <span>{t(`landing.${key}`)}</span>
               </li>
             ))}
           </ul>
-          <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">{t('clubPage.how')}</p>
+          <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">
+            {t('clubPage.how')}
+          </p>
         </div>
 
-        <div className="relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8">
+        <div
+          className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 ${
+            offer?.sales_open ? 'lg:mt-0' : ''
+          }`}
+        >
           {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
           <div
             className="pointer-events-none absolute right-4 bottom-full flex items-end gap-2 sm:right-8"
             aria-hidden
           >
             <div className="club-bubble mb-14 rounded-2xl rounded-br-sm bg-[#fffcfa] px-3.5 py-2 text-[var(--color-cod-gray-base)] shadow-lg">
-              <p className="text-sm leading-tight font-bold sm:text-base">{t('clubPage.mascotDe')}</p>
-              <p className="text-xs leading-tight text-black/55 sm:text-sm">{t('clubPage.mascotUk')}</p>
+              <p className="text-sm leading-tight font-bold sm:text-base">
+                {t('clubPage.mascotDe')}
+              </p>
+              <p className="text-xs leading-tight text-black/55 sm:text-sm">
+                {t('clubPage.mascotUk')}
+              </p>
             </div>
             <div className="h-[8.5rem] w-[8.6rem] overflow-hidden sm:h-[9.5rem] sm:w-[9.6rem]">
               <img
@@ -115,9 +140,7 @@ const ClubPage: React.FC = () => {
               />
             </div>
           </div>
-          {!offer && !offerFailed ? (
-            <p className="text-white/70">{t('clubPage.loading')}</p>
-          ) : null}
+          {!offer && !offerFailed ? <p className="text-white/70">{t('clubPage.loading')}</p> : null}
 
           {offerFailed ? <p className="text-white/80">{t('clubPage.offerError')}</p> : null}
 
@@ -167,7 +190,9 @@ const ClubPage: React.FC = () => {
                 <label
                   key={key}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-4 transition-colors ${
-                    plan === key ? 'border-[var(--color-accent-primary)] bg-white/[0.08]' : 'border-white/20'
+                    plan === key
+                      ? 'border-[var(--color-accent-primary)] bg-white/[0.08]'
+                      : 'border-white/20'
                   }`}
                 >
                   <span className="flex items-center gap-3">
@@ -191,7 +216,9 @@ const ClubPage: React.FC = () => {
                       {formatEur(offer.prices[key], locale)}
                     </span>
                     {offer.founder ? (
-                      <s className="text-sm text-white/50">{formatEur(offer.regular_prices[key], locale)}</s>
+                      <s className="text-sm text-white/50">
+                        {formatEur(offer.regular_prices[key], locale)}
+                      </s>
                     ) : null}
                   </span>
                 </label>
