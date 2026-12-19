@@ -15,7 +15,7 @@ describe("club pricing", () => {
     expect(paysFounderPrice({ now: beforeDeadline, foundersSoFar: 0 })).toBe(true);
   });
 
-  it("ends the founder price at 23:59 Berlin time on 15 January", () => {
+  it("ends the founder price at 23:59 Berlin time on 31 January", () => {
     expect(
       paysFounderPrice({ now: FOUNDER_DEADLINE, foundersSoFar: 0 }),
     ).toBe(true);

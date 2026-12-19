@@ -16,8 +16,8 @@ export const CLUB_PRICES_EUR: Record<"founder" | "regular", Record<ClubPlan, num
 
 export const PLAN_MONTHS: Record<ClubPlan, number> = { month: 1, quarter: 3 };
 
-/** 15.01.2027, 23:59:59 за Берліном (CET, UTC+1). */
-export const FOUNDER_DEADLINE = new Date("2027-01-15T22:59:59Z");
+/** 31.01.2027, 23:59:59 за Берліном (CET, UTC+1). */
+export const FOUNDER_DEADLINE = new Date("2027-01-31T22:59:59Z");
 
 /** Скільки людей можуть зайти за ціною засновника. */
 export const FOUNDER_SEATS = 100;
