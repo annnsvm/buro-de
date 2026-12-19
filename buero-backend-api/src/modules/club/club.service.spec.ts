@@ -200,12 +200,12 @@ describe("ClubService", () => {
     expect(offer.prices).toEqual({ month: 1, quarter: 1 });
   });
 
-  it("charges the regular price after 15 January", async () => {
+  it("charges the regular price after 31 January", async () => {
     const { service, payments } = build();
     await service.createCheckout({
       email: "a@b.c",
       plan: "month",
-      now: new Date("2027-01-16T10:00:00Z"),
+      now: new Date("2027-02-01T10:00:00Z"),
     });
     expect(payments[0]).toMatchObject({ amount: 19, founderPrice: false });
   });
