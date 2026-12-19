@@ -1,0 +1,65 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Post,
+} from "@nestjs/common";
+import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
+import { ClubService } from "./club.service";
+import { ClubCheckoutDto, ClubCheckoutStatusDto } from "./dto/club-checkout.dto";
+
+@ApiTags("club")
+@Controller("club")
+export class ClubController {
+  constructor(private readonly club: ClubService) {}
+
+  @Get("offer")
+  @ApiOperation({
+    summary: "Current club prices",
+    description:
+      "Whether sales are open, and the prices a newcomer pays right now (founder or regular).",
+  })
+  offer() {
+    return this.club.getOffer();
+  }
+
+  @Post("checkout")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Pay for the club",
+    description:
+      "Creates a WayForPay payment page for one or three months of the club. No account needed, only an email.",
+  })
+  @ApiResponse({ status: 200, description: "{ url, order_reference }" })
+  @ApiResponse({ status: 403, description: "Sales are not open yet" })
+  checkout(@Body() dto: ClubCheckoutDto) {
+    return this.club.createCheckout({ email: dto.email, plan: dto.plan });
+  }
+
+  @Post("checkout/status")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Club payment status",
+    description:
+      "For the page the buyer returns to. When paid, gives the Telegram link that lets them into the group.",
+  })
+  @ApiResponse({ status: 404, description: "Payment not found" })
+  status(@Body() dto: ClubCheckoutStatusDto) {
+    return this.club.checkoutStatus(dto.order_reference);
+  }
+
+  /** Щоденна перевірка: нагадування, видалення, повернення. Запускає розклад у GitHub Actions. */
+  @Post("cron")
+  @HttpCode(200)
+  @SkipThrottle()
+  @ApiOperation({ summary: "Run the club reminders and removals (scheduler only)" })
+  cron(@Headers("x-cron-secret") secret: string | undefined) {
+    this.club.assertCronSecret(secret);
+    return this.club.runDaily();
+  }
+}

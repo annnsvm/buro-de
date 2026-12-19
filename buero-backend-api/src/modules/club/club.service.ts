@@ -1,0 +1,662 @@
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { PrismaService } from "src/prisma/prisma.service";
+import { BrevoService } from "../brevo/brevo.service";
+import { MailerService } from "../mail/mailer.service";
+import { WayForPayService } from "../wayforpay/wayforpay.service";
+import { buildClubPaidEmail } from "./club-email.templates";
+import { CLUB_MESSAGES } from "./club-messages";
+import {
+  FOUNDER_DEADLINE,
+  FOUNDER_GRACE_DAYS,
+  FOUNDER_SEATS,
+  type ClubPlan,
+  CLUB_PRICES_EUR,
+  clubPrice,
+  nextPeriod,
+  paysFounderPrice,
+} from "./club-pricing";
+import { TelegramService } from "./telegram.service";
+
+export const CLUB_ORDER_PREFIX = "club-";
+
+export const CLUB_PAYMENT_STATUS = {
+  pending: "pending",
+  paid: "paid",
+  failed: "failed",
+  refunded: "refunded",
+} as const;
+
+/** Коли відкриваються продажі, якщо CLUB_SALES_OPEN_AT не задано: 05.01.2027, 10:00 за Берліном. */
+const DEFAULT_SALES_OPEN_AT = "2027-01-05T09:00:00Z";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type ClubCheckoutStatus = {
+  status: "pending" | "paid" | "failed";
+  paid_until: string | null;
+  join_url: string | null;
+};
+
+export type ClubOffer = {
+  sales_open: boolean;
+  sales_open_at: string;
+  founder: boolean;
+  founder_deadline: string;
+  founder_seats_left: number;
+  prices: { month: number; quarter: number };
+  regular_prices: { month: number; quarter: number };
+};
+
+type TelegramUser = { id: number; username?: string; first_name?: string };
+
+export type TelegramUpdate = {
+  message?: {
+    chat: { id: number; type: string };
+    from?: TelegramUser;
+    text?: string;
+  };
+  chat_join_request?: {
+    chat: { id: number };
+    from: TelegramUser;
+  };
+  my_chat_member?: {
+    chat: { id: number; type: string };
+    new_chat_member?: { status?: string };
+  };
+};
+
+@Injectable()
+export class ClubService {
+  private readonly logger = new Logger(ClubService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly wayForPay: WayForPayService,
+    private readonly telegram: TelegramService,
+    private readonly mailer: MailerService,
+    private readonly brevo: BrevoService,
+  ) {}
+
+  // ---------------------------------------------------------------- продаж
+
+  salesOpenAt(): Date {
+    const raw = this.config.get<string>("CLUB_SALES_OPEN_AT")?.trim();
+    const parsed = raw ? new Date(raw) : null;
+    return parsed && !Number.isNaN(parsed.getTime())
+      ? parsed
+      : new Date(DEFAULT_SALES_OPEN_AT);
+  }
+
+  /** Сторінка клубу на сайті: туди ведуть усі «продовжити» й «оплатити». */
+  clubUrl(): string {
+    return `${this.mailer.getSiteUrl().replace(/\/$/, "")}/club`;
+  }
+
+  private foundersSoFar(): Promise<number> {
+    return this.prisma.clubMember.count({ where: { founder: true } });
+  }
+
+  async getOffer(now = new Date()): Promise<ClubOffer> {
+    const founders = await this.foundersSoFar();
+    const founder = paysFounderPrice({ now, foundersSoFar: founders });
+    const openAt = this.salesOpenAt();
+    return {
+      sales_open: now.getTime() >= openAt.getTime(),
+      sales_open_at: openAt.toISOString(),
+      founder,
+      founder_deadline: FOUNDER_DEADLINE.toISOString(),
+      founder_seats_left: Math.max(0, FOUNDER_SEATS - founders),
+      prices: founder ? CLUB_PRICES_EUR.founder : CLUB_PRICES_EUR.regular,
+      regular_prices: CLUB_PRICES_EUR.regular,
+    };
+  }
+
+  /**
+   * Створити оплату.
+   *
+   * Акаунт на платформі не потрібен: клуб - окремий продукт, і змушувати реєструватися
+   * заради Telegram-групи означало б втратити частину людей на формі. Пошта - це і квитанція,
+   * і ключ, за яким бот потім впізнає людину.
+   */
+  async createCheckout(params: {
+    email: string;
+    plan: ClubPlan;
+    now?: Date;
+  }): Promise<{ url: string; order_reference: string }> {
+    const now = params.now ?? new Date();
+    if (now.getTime() < this.salesOpenAt().getTime()) {
+      throw new ForbiddenException("The club is not open yet");
+    }
+
+    const email = params.email.trim().toLowerCase();
+    const member = await this.prisma.clubMember.upsert({
+      where: { email },
+      create: { email, joinCode: this.newJoinCode() },
+      update: {},
+    });
+
+    const founder = paysFounderPrice({
+      now,
+      foundersSoFar: await this.foundersSoFar(),
+      member,
+    });
+    const amount = clubPrice(params.plan, founder);
+    const currency = this.wayForPay.getDefaultCurrency();
+    const orderReference = `${CLUB_ORDER_PREFIX}${this.wayForPay.generateOrderReference()}`;
+
+    const payment = await this.prisma.clubPayment.create({
+      data: {
+        memberId: member.id,
+        orderReference,
+        plan: params.plan,
+        amount,
+        currency: currency.toLowerCase(),
+        status: CLUB_PAYMENT_STATUS.pending,
+        founderPrice: founder,
+      },
+    });
+
+    try {
+      const url = await this.wayForPay.createPaymentPageUrl({
+        orderReference,
+        orderDate: Math.floor(now.getTime() / 1000),
+        amount,
+        currency,
+        productName:
+          params.plan === "quarter"
+            ? "Büro.de Klub, 3 місяці"
+            : "Büro.de Klub, 1 місяць",
+        productPrice: amount,
+        productCount: 1,
+        returnUrl: this.wayForPay.getReturnUrl(),
+        serviceUrl: this.wayForPay.getServiceUrl(),
+        clientEmail: email,
+      });
+      return { url, order_reference: orderReference };
+    } catch (error) {
+      await this.prisma.clubPayment.delete({ where: { id: payment.id } });
+      throw error;
+    }
+  }
+
+  /**
+   * Стан оплати для сторінки після оплати.
+   *
+   * orderReference випадковий і довгий, тож сам по собі є ключем: його знає лише той,
+   * кого WayForPay щойно повернув на сайт. Якщо callback ще не дійшов, питаємо WayForPay самі.
+   */
+  async checkoutStatus(orderReference: string): Promise<ClubCheckoutStatus> {
+    const payment = await this.prisma.clubPayment.findUnique({
+      where: { orderReference },
+      include: { member: true },
+    });
+    if (!payment) throw new NotFoundException("Payment not found");
+
+    let status = payment.status;
+    if (status === CLUB_PAYMENT_STATUS.pending && this.wayForPay.isConfigured()) {
+      const result = await this.wayForPay.checkStatus(orderReference);
+      if (this.wayForPay.isApproved(result.transactionStatus)) {
+        await this.markPaid(orderReference);
+        status = CLUB_PAYMENT_STATUS.paid;
+      } else if (!this.wayForPay.isPendingStatus(result.transactionStatus)) {
+        await this.markFailed(orderReference);
+        status = CLUB_PAYMENT_STATUS.failed;
+      }
+    }
+
+    if (status !== CLUB_PAYMENT_STATUS.paid) {
+      return {
+        status: status === CLUB_PAYMENT_STATUS.pending ? "pending" : "failed",
+        paid_until: null,
+        join_url: null,
+      };
+    }
+
+    const member = await this.prisma.clubMember.findUniqueOrThrow({
+      where: { id: payment.memberId },
+    });
+    return {
+      status: "paid",
+      paid_until: member.paidUntil?.toISOString() ?? null,
+      join_url: this.telegram.startLink(member.joinCode),
+    };
+  }
+
+  // ---------------------------------------------------------------- оплата
+
+  isClubOrder(orderReference: string | undefined): boolean {
+    return Boolean(orderReference?.startsWith(CLUB_ORDER_PREFIX));
+  }
+
+  /**
+   * Оплата пройшла: продовжити період і сказати людині, як зайти.
+   *
+   * Ідемпотентна: webhook і сторінка після оплати можуть прийти обидва, а період мусить
+   * додатися рівно один раз. Тому статус міняється умовним update - хто перший, той і додає.
+   */
+  async markPaid(orderReference: string, now = new Date()): Promise<void> {
+    const payment = await this.prisma.clubPayment.findUnique({
+      where: { orderReference },
+      include: { member: true },
+    });
+    if (!payment) {
+      this.logger.warn(`Club payment ${orderReference} not found`);
+      return;
+    }
+    if (payment.status === CLUB_PAYMENT_STATUS.paid) return;
+
+    const plan = payment.plan as ClubPlan;
+    const member = payment.member;
+    const renewal = Boolean(member.paidUntil);
+    const period = nextPeriod(now, member.paidUntil, plan);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.clubPayment.updateMany({
+        where: { id: payment.id, status: { not: CLUB_PAYMENT_STATUS.paid } },
+        data: {
+          status: CLUB_PAYMENT_STATUS.paid,
+          periodStart: period.start,
+          periodEnd: period.end,
+        },
+      });
+      if (claimed.count === 0) return null;
+
+      return tx.clubMember.update({
+        where: { id: member.id },
+        data: {
+          paidUntil: period.end,
+          founder: member.founder || payment.founderPrice,
+          reminder3SentAt: null,
+          reminder1SentAt: null,
+          removedAt: null,
+          winbackSentAt: null,
+        },
+      });
+    });
+    if (!updated) return;
+
+    this.logger.log(
+      `Club paid: ${orderReference}, member ${member.id}, until ${period.end.toISOString()}`,
+    );
+
+    await this.syncBrevo(updated.email, {
+      active: true,
+      paidUntil: updated.paidUntil,
+      plan,
+      founder: updated.founder,
+    });
+    await this.brevo.trackEvent({
+      email: updated.email,
+      name: "club_paid",
+      properties: {
+        plan,
+        amount: Number(payment.amount),
+        renewal,
+        founder_price: payment.founderPrice,
+      },
+    });
+
+    const joinUrl = this.telegram.startLink(updated.joinCode);
+    await this.sendPaidEmail(updated.email, joinUrl, period.end, renewal);
+
+    if (updated.telegramUserId) {
+      await this.telegram.sendMessage(
+        updated.telegramUserId,
+        CLUB_MESSAGES.renewed(period.end),
+      );
+      /** Повернувся після видалення - дати нове посилання, старої заявки вже немає. */
+      if (member.removedAt) await this.sendJoinLink(updated.telegramUserId, period.end);
+    }
+  }
+
+  async markFailed(orderReference: string): Promise<void> {
+    await this.prisma.clubPayment.updateMany({
+      where: { orderReference, status: CLUB_PAYMENT_STATUS.pending },
+      data: { status: CLUB_PAYMENT_STATUS.failed },
+    });
+  }
+
+  /**
+   * Повернення коштів: забрати оплачений цією оплатою період.
+   * Якщо доступу більше не лишилось, прибрати з групи одразу, не чекаючи щоденної перевірки.
+   */
+  async markRefunded(orderReference: string, now = new Date()): Promise<void> {
+    const payment = await this.prisma.clubPayment.findUnique({
+      where: { orderReference },
+      include: { member: true },
+    });
+    if (!payment || payment.status !== CLUB_PAYMENT_STATUS.paid) return;
+
+    const refundedSpan =
+      payment.periodStart && payment.periodEnd
+        ? payment.periodEnd.getTime() - payment.periodStart.getTime()
+        : 0;
+    const paidUntil = payment.member.paidUntil
+      ? new Date(payment.member.paidUntil.getTime() - refundedSpan)
+      : null;
+
+    await this.prisma.$transaction([
+      this.prisma.clubPayment.update({
+        where: { id: payment.id },
+        data: { status: CLUB_PAYMENT_STATUS.refunded },
+      }),
+      this.prisma.clubMember.update({
+        where: { id: payment.memberId },
+        data: { paidUntil },
+      }),
+    ]);
+
+    const active = Boolean(paidUntil && paidUntil.getTime() > now.getTime());
+    if (!active) {
+      if (payment.member.telegramUserId) {
+        await this.telegram.removeFromClub(payment.member.telegramUserId);
+      }
+      await this.prisma.clubMember.update({
+        where: { id: payment.memberId },
+        data: { removedAt: now },
+      });
+    }
+    await this.syncBrevo(payment.member.email, {
+      active,
+      paidUntil,
+      plan: payment.plan as ClubPlan,
+      founder: payment.member.founder,
+    });
+  }
+
+  // ---------------------------------------------------------------- Telegram
+
+  /** Усе, що бот отримує від Telegram. Ніколи не кидає: Telegram повторював би запит. */
+  async handleTelegramUpdate(update: TelegramUpdate, now = new Date()): Promise<void> {
+    try {
+      if (update.message) await this.handleMessage(update.message, now);
+      else if (update.chat_join_request)
+        await this.handleJoinRequest(update.chat_join_request, now);
+      else if (update.my_chat_member) await this.handleBotAdded(update.my_chat_member);
+    } catch (error) {
+      this.logger.error(
+        `Telegram update failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private async handleMessage(
+    message: NonNullable<TelegramUpdate["message"]>,
+    now: Date,
+  ): Promise<void> {
+    if (message.chat.type !== "private" || !message.from) return;
+    const text = message.text?.trim() ?? "";
+    if (!text.startsWith("/start")) return;
+
+    const code = text.split(/\s+/)[1];
+    const userId = BigInt(message.from.id);
+
+    if (!code) {
+      const member = await this.prisma.clubMember.findUnique({
+        where: { telegramUserId: userId },
+      });
+      if (member) {
+        await this.greetMember(member, userId, now);
+        return;
+      }
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.startWithoutCode(this.clubUrl()));
+      return;
+    }
+
+    const member = await this.prisma.clubMember.findUnique({ where: { joinCode: code } });
+    if (!member) {
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.unknownCode(this.clubUrl()));
+      return;
+    }
+
+    if (member.telegramUserId && member.telegramUserId !== userId) {
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.codeTakenByAnother());
+      return;
+    }
+
+    if (!member.telegramUserId) {
+      try {
+        await this.prisma.clubMember.update({
+          where: { id: member.id },
+          data: {
+            telegramUserId: userId,
+            telegramUsername: message.from.username ?? null,
+          },
+        });
+      } catch (error) {
+        /** Цей Telegram уже прив'язаний до іншої пошти. Не перезаписуємо мовчки. */
+        if ((error as { code?: string })?.code === "P2002") {
+          await this.telegram.sendMessage(userId, CLUB_MESSAGES.codeTakenByAnother());
+          return;
+        }
+        throw error;
+      }
+    }
+
+    await this.greetMember(member, userId, now);
+  }
+
+  private async greetMember(
+    member: { paidUntil: Date | null },
+    userId: bigint,
+    now: Date,
+  ): Promise<void> {
+    if (!member.paidUntil || member.paidUntil.getTime() <= now.getTime()) {
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.notActive(this.clubUrl()));
+      return;
+    }
+    await this.sendJoinLink(userId, member.paidUntil);
+  }
+
+  private async sendJoinLink(userId: bigint, paidUntil: Date): Promise<void> {
+    const link = await this.telegram.createJoinRequestLink(`member ${userId}`);
+    if (!link) {
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.noChatYet());
+      return;
+    }
+    await this.telegram.sendMessage(userId, CLUB_MESSAGES.welcome(paidUntil), [
+      { text: CLUB_MESSAGES.welcomeButton, url: link },
+    ]);
+  }
+
+  /**
+   * Заявка в групу. Впускаємо лише того, чий Telegram прив'язаний до активної оплати.
+   * Так переслане комусь посилання нікого зайвого не впустить.
+   */
+  private async handleJoinRequest(
+    request: NonNullable<TelegramUpdate["chat_join_request"]>,
+    now: Date,
+  ): Promise<void> {
+    if (String(request.chat.id) !== this.telegram.clubChatId()) return;
+    const userId = BigInt(request.from.id);
+    const member = await this.prisma.clubMember.findUnique({
+      where: { telegramUserId: userId },
+    });
+
+    if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
+      await this.telegram.approveJoinRequest(userId);
+      return;
+    }
+    await this.telegram.declineJoinRequest(userId);
+    await this.telegram.sendMessage(userId, CLUB_MESSAGES.joinDeclined(this.clubUrl()));
+  }
+
+  /** Бота щойно додали в групу: назвати її id, щоб його було звідки взяти для налаштувань. */
+  private async handleBotAdded(
+    update: NonNullable<TelegramUpdate["my_chat_member"]>,
+  ): Promise<void> {
+    if (this.telegram.clubChatId()) return;
+    if (!["group", "supergroup"].includes(update.chat.type)) return;
+    if (!["administrator", "member"].includes(update.new_chat_member?.status ?? "")) return;
+    await this.telegram.sendMessage(update.chat.id, CLUB_MESSAGES.chatLinked(String(update.chat.id)));
+  }
+
+  // ---------------------------------------------------------------- щоденна перевірка
+
+  /**
+   * Нагадування, видалення і повернення. Безпечно запускати хоч щогодини: кожен крок
+   * позначається в учасника й не повторюється, доки нова оплата не обнулить позначки.
+   */
+  async runDaily(now = new Date()): Promise<{
+    reminded3: number;
+    reminded1: number;
+    removed: number;
+    winback: number;
+  }> {
+    const result = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
+    const renewUrl = this.clubUrl();
+    const in3 = new Date(now.getTime() + 3 * DAY_MS);
+    const in1 = new Date(now.getTime() + DAY_MS);
+
+    const remind3 = await this.prisma.clubMember.findMany({
+      where: { paidUntil: { gt: in1, lte: in3 }, reminder3SentAt: null },
+    });
+    for (const member of remind3) {
+      if (member.telegramUserId) {
+        await this.telegram.sendMessage(
+          member.telegramUserId,
+          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl),
+        );
+      }
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { reminder3SentAt: now },
+      });
+      result.reminded3++;
+    }
+
+    const remind1 = await this.prisma.clubMember.findMany({
+      where: { paidUntil: { gt: now, lte: in1 }, reminder1SentAt: null },
+    });
+    for (const member of remind1) {
+      if (member.telegramUserId) {
+        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.remind1(renewUrl));
+      }
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { reminder1SentAt: now },
+      });
+      result.reminded1++;
+    }
+
+    const expired = await this.prisma.clubMember.findMany({
+      where: { paidUntil: { lte: now }, removedAt: null },
+    });
+    for (const member of expired) {
+      if (member.telegramUserId) {
+        await this.telegram.removeFromClub(member.telegramUserId);
+        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.expired(renewUrl));
+      }
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { removedAt: now },
+      });
+      await this.syncBrevo(member.email, {
+        active: false,
+        paidUntil: member.paidUntil,
+        plan: null,
+        founder: member.founder,
+      });
+      result.removed++;
+    }
+
+    const winback = await this.prisma.clubMember.findMany({
+      where: {
+        paidUntil: { lte: new Date(now.getTime() - 2 * DAY_MS) },
+        removedAt: { not: null },
+        winbackSentAt: null,
+      },
+    });
+    for (const member of winback) {
+      if (member.telegramUserId) {
+        const founderUntil =
+          member.founder && member.paidUntil
+            ? new Date(member.paidUntil.getTime() + FOUNDER_GRACE_DAYS * DAY_MS)
+            : null;
+        await this.telegram.sendMessage(
+          member.telegramUserId,
+          CLUB_MESSAGES.winback(renewUrl, founderUntil),
+        );
+      }
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { winbackSentAt: now },
+      });
+      result.winback++;
+    }
+
+    return result;
+  }
+
+  // ---------------------------------------------------------------- допоміжне
+
+  private newJoinCode(): string {
+    /** Telegram пропускає в start лише A-Z, a-z, 0-9, _ і -, до 64 символів. */
+    return randomBytes(16).toString("base64url");
+  }
+
+  /**
+   * Атрибути клубу в Brevo: на них стоять листи «залишилось 3 дні» й «повернись»
+   * для тих, хто так і не відкрив бота.
+   */
+  private async syncBrevo(
+    email: string,
+    state: {
+      active: boolean;
+      paidUntil: Date | null;
+      plan: ClubPlan | null;
+      founder: boolean;
+    },
+  ): Promise<void> {
+    await this.brevo.upsertContact({
+      email,
+      attributes: {
+        CLUB_ACTIVE: state.active,
+        CLUB_UNTIL: state.paidUntil ? state.paidUntil.toISOString().slice(0, 10) : null,
+        CLUB_FOUNDER: state.founder,
+        ...(state.plan ? { CLUB_PLAN: state.plan } : {}),
+      },
+    });
+  }
+
+  private async sendPaidEmail(
+    email: string,
+    joinUrl: string | null,
+    paidUntil: Date,
+    renewal: boolean,
+  ): Promise<void> {
+    try {
+      const letter = buildClubPaidEmail({
+        siteUrl: this.mailer.getSiteUrl(),
+        joinUrl,
+        paidUntil,
+        renewal,
+      });
+      await this.mailer.send({ to: email, ...letter });
+    } catch (error) {
+      /** Оплата вже зарахована; лист - друга спроба дати посилання, а не єдина. */
+      this.logger.warn(
+        `Club email did not go out to ${email}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /** Захист щоденної перевірки: її запускає розклад ззовні з цим секретом. */
+  assertCronSecret(given: string | undefined): void {
+    const expected = this.config.get<string>("CLUB_CRON_SECRET")?.trim();
+    const ok =
+      Boolean(expected && given) &&
+      Buffer.byteLength(given!) === Buffer.byteLength(expected!) &&
+      timingSafeEqual(Buffer.from(given!), Buffer.from(expected!));
+    if (!ok) throw new UnauthorizedException("Invalid cron secret");
+  }
+}

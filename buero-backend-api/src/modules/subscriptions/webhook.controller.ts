@@ -68,7 +68,13 @@ export class WebhookController {
       status !== undefined &&
       !this.wayForPay.isApproved(status) &&
       !this.wayForPay.isPendingStatus(status);
-    const path = failed ? "/purchase/cancel" : "/purchase/success";
+    /** Клуб має власну сторінку після оплати: там кнопка в бота, а не «Мої курси». */
+    const club = orderReference?.startsWith("club-") ?? false;
+    const path = club
+      ? "/club/welcome"
+      : failed
+        ? "/purchase/cancel"
+        : "/purchase/success";
     const query = orderReference
       ? `?orderReference=${encodeURIComponent(orderReference)}`
       : "";

@@ -5,7 +5,7 @@
  * малюється, а лист очікування на сайті збирає пошту. Щойно канал з'явиться,
  * достатньо вписати сюди його адресу - більше нічого міняти не треба.
  */
-export const CLUB_TELEGRAM_URL = '';
+export const CLUB_TELEGRAM_URL = 'https://t.me/burode_klub';
 
 /**
  * Ціни клубу в євро. Затверджено 17.12.2026.
@@ -18,3 +18,12 @@ export const CLUB_FOUNDER_PRICE_EUR: number | null = 12;
 export const CLUB_FOUNDER_QUARTER_PRICE_EUR: number | null = 29;
 export const CLUB_REGULAR_PRICE_EUR: number | null = 19;
 export const CLUB_REGULAR_QUARTER_PRICE_EUR: number | null = 45;
+
+/**
+ * З якого моменту блок клубу на головній веде на оплату замість листа очікування.
+ *
+ * 7 січня, 00:00 за Берліном. Сторінка /club відкривається раніше, 5 січня о 10:00:
+ * перші два дні її посилання отримують лише лист очікування й канал, і саме це обіцяно їм
+ * як пріоритет. Головна в ці дні його не роздає.
+ */
+export const CLUB_PUBLIC_SALES_FROM = new Date('2027-01-06T23:00:00Z');
