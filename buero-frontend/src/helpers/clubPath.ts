@@ -45,12 +45,13 @@ export const CLUB_PATH_WEEKS: { key: string; lessons: ClubPathLesson[] }[] = [
 
 /**
  * Бонуси в кабінеті. url = null - бонус ще готується, показуємо «скоро».
- * Шпаргалки PDF додамо сюди, щойно файли будуть на сайті.
+ * Шпаргалки клубу лежать у public/downloads/club.
  */
 export const CLUB_BONUSES: { key: string; url: string | null }[] = [
   { key: 'bonusPhrases', url: LEAD_MAGNET_URL },
-  { key: 'bonusDoctor', url: null },
-  { key: 'bonusLetters', url: null },
+  { key: 'bonusCall', url: '/downloads/club/dzvinok-u-praxis.pdf' },
+  { key: 'bonusSpelling', url: '/downloads/club/buchstabieren.pdf' },
+  { key: 'bonusLetters', url: '/downloads/club/shablony-lystiv.pdf' },
 ];
 
 /** Коли зустрічі в Zoom. Перша - 10.01.2027 (неділя). */

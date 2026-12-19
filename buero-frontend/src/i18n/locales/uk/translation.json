@@ -1127,8 +1127,7 @@
     "meetingsSunday": "Щонеділі. Посилання з'являється в чаті клубу за годину до початку.",
     "bonusesTitle": "Бонуси",
     "bonusPhrases": "PDF «Фрази, які рятують»",
-    "bonusDoctor": "Шпаргалка «Лікар і Termin»",
-    "bonusLetters": "Шаблони листів: Jobcenter, Vermieter",
+    "bonusLetters": "Шаблони листів: лікар, робота, Vermieter, Jobcenter",
     "openBonus": "Відкрити",
     "soon": "скоро",
     "halfGift": "Індивідуальний урок 30 хв (тариф на пів року): відповідай на лист після оплати, щоб обрати час.",
@@ -1136,6 +1135,8 @@
     "coursesHint": "Правила і пояснення - в уроках. Перший модуль A1 безкоштовний.",
     "courseA1": "Курс A1 «Hallo, Deutsch!»",
     "courseA21": "Курс A2.1 «Ich kann das!»",
-    "privateLesson": "Записатися на індивідуальний урок"
+    "privateLesson": "Записатися на індивідуальний урок",
+    "bonusCall": "Шпаргалка «Дзвінок у Praxis»",
+    "bonusSpelling": "Шпаргалка «Диктую по буквах»"
   }
 }

@@ -1088,8 +1088,7 @@
     "meetingsSunday": "Every Sunday. The link appears in the club chat an hour before.",
     "bonusesTitle": "Bonuses",
     "bonusPhrases": "PDF \"Phrases that save the day\"",
-    "bonusDoctor": "Cheat sheet \"Doctor and Termin\"",
-    "bonusLetters": "Letter templates: Jobcenter, Vermieter",
+    "bonusLetters": "Letter templates: doctor, work, landlord, Jobcenter",
     "openBonus": "Open",
     "soon": "soon",
     "halfGift": "A 30-minute private lesson (6-month plan): reply to the email you got after paying to pick a time.",
@@ -1097,6 +1096,8 @@
     "coursesHint": "Rules and explanations live in the lessons. The first A1 module is free.",
     "courseA1": "A1 course \"Hallo, Deutsch!\"",
     "courseA21": "A2.1 course \"Ich kann das!\"",
-    "privateLesson": "Book a private lesson"
+    "privateLesson": "Book a private lesson",
+    "bonusCall": "Cheat sheet \"Calling a Praxis\"",
+    "bonusSpelling": "Cheat sheet \"Spelling things out\""
   }
 }
