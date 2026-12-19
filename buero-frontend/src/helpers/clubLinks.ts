@@ -27,3 +27,9 @@ export const CLUB_REGULAR_QUARTER_PRICE_EUR: number | null = 45;
  * як пріоритет. Головна в ці дні його не роздає.
  */
 export const CLUB_PUBLIC_SALES_FROM = new Date('2027-01-06T23:00:00Z');
+
+/**
+ * До якого моменту головна веде на оплату. Перше вікно закривається 31.01 о 23:59 за
+ * Берліном разом із ціною засновника; далі блок знову збирає лист очікування.
+ */
+export const CLUB_PUBLIC_SALES_UNTIL = new Date('2027-01-31T22:59:59Z');

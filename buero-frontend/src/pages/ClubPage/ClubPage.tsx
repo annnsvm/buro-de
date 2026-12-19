@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import { Container, Section } from '@/components/layout';
 import { Icon } from '@/components/ui';
@@ -13,12 +13,10 @@ import { WaitlistDialog } from '@/features/waitlist';
 /** Номер оплати живе тут, поки людина на WayForPay: той не гарантує, що поверне його в адресі. */
 export const CLUB_ORDER_KEY = 'club_order_reference';
 
-const ITEM_KEYS = [
-  'clubItemSpeaking',
-  'clubItemDaily',
-  'clubItemTopics',
-  'clubItemPeople',
-] as const;
+const ITEM_KEYS = ['item1', 'item2', 'item3', 'item4'] as const;
+
+/** Порядок тарифів: головний - 3 місяці, поруч пів року з подарунком, місяць останнім. */
+const PLAN_ORDER: ClubPlan[] = ['quarter', 'half', 'month'];
 
 const formatEur = (value: number, locale: string) =>
   new Intl.NumberFormat(locale.startsWith('uk') ? 'uk-UA' : 'en-GB', {
@@ -50,6 +48,8 @@ const ClubPage: React.FC = () => {
   const [plan, setPlan] = useState<ClubPlan>('quarter');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const [renewing, setRenewing] = useState(() => searchParams.get('renew') === '1');
 
   useEffect(() => {
     clubApi
@@ -70,11 +70,18 @@ const ClubPage: React.FC = () => {
         void 0;
       }
       window.location.assign(url);
-    } catch {
-      setError(t('clubPage.checkoutError'));
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setError(t(status === 403 ? 'clubPage.closedError' : 'clubPage.checkoutError'));
       setSubmitting(false);
     }
   };
+
+  /** Набір закрито: новим - лист очікування, учасникам - форма продовження за кнопкою. */
+  const closed = Boolean(offer?.sales_closed);
+  const showForm = Boolean(offer && (offer.sales_open || (closed && renewing)));
+  const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
+  const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
 
   return (
     <Section
@@ -83,13 +90,13 @@ const ClubPage: React.FC = () => {
       <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start lg:gap-14">
         <div className="flex flex-col gap-5">
           <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
-            Büro.de Klub
+            {t('clubPage.kicker')}
           </p>
           <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
-            {t('landing.clubTitle')}
+            {t('clubPage.title')}
           </h1>
           <p className="max-w-[38rem] text-[1.1rem] leading-[1.55] text-white/80">
-            {t('landing.clubDescription')}
+            {t('clubPage.lead')}
           </p>
           <ul className="flex flex-col gap-3">
             {ITEM_KEYS.map((key) => (
@@ -103,12 +110,12 @@ const ClubPage: React.FC = () => {
                   className="mt-0.5 shrink-0 text-[var(--color-accent-primary)]"
                   aria-hidden
                 />
-                <span>{t(`landing.${key}`)}</span>
+                <span>{t(`clubPage.${key}`)}</span>
               </li>
             ))}
           </ul>
           <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">
-            {t('clubPage.how')}
+            {t('clubPage.forWhom')} {t('clubPage.how')}
           </p>
         </div>
 
@@ -144,17 +151,28 @@ const ClubPage: React.FC = () => {
 
           {offerFailed ? <p className="text-white/80">{t('clubPage.offerError')}</p> : null}
 
-          {offer && !offer.sales_open ? (
+          {offer && !offer.sales_open && !showForm ? (
             <>
-              <p className="text-lg font-semibold">
-                {t('clubPage.opensOn', { date: formatBerlinDate(offer.sales_open_at, locale) })}
-              </p>
-              <p className="text-white/80">
-                {t('clubPage.founderPreview', {
-                  quarter: formatEur(offer.prices.quarter, locale),
-                  month: formatEur(offer.prices.month, locale),
-                })}
-              </p>
+              {closed ? (
+                <>
+                  <p className="text-lg font-semibold">{t('clubPage.closedTitle')}</p>
+                  <p className="text-white/80">{t('clubPage.closedText')}</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-lg font-semibold">
+                    {t('clubPage.opensOn', {
+                      date: formatBerlinDate(offer.sales_open_at, locale),
+                    })}
+                  </p>
+                  <p className="text-white/80">
+                    {t('clubPage.founderPreview', {
+                      quarter: formatEur(priceOf('quarter'), locale),
+                      month: formatEur(priceOf('month'), locale),
+                    })}
+                  </p>
+                </>
+              )}
               <WaitlistDialog
                 topic="club"
                 source="club-page"
@@ -173,20 +191,37 @@ const ClubPage: React.FC = () => {
                   {t('landing.clubTelegram')}
                 </a>
               ) : null}
+              {closed ? (
+                <button
+                  type="button"
+                  onClick={() => setRenewing(true)}
+                  className="text-sm text-white/70 underline underline-offset-4 hover:text-white"
+                >
+                  {t('clubPage.renewToggle')}
+                </button>
+              ) : null}
             </>
           ) : null}
 
-          {offer && offer.sales_open ? (
+          {offer && showForm ? (
             <form className="flex flex-col gap-4" onSubmit={pay}>
-              {offer.founder ? (
+              {closed ? (
+                <p className="text-sm text-white/75">{t('clubPage.renewNote')}</p>
+              ) : null}
+              {!closed && offer.founder ? (
                 <p className="text-sm text-[var(--color-accent-primary)]">
                   {t('clubPage.founderUntil', {
                     date: formatBerlinDate(offer.founder_deadline, locale),
                   })}
                 </p>
               ) : null}
+              {!closed && offer.founder && (offer.founder_gift_left ?? 0) > 0 ? (
+                <p className="rounded-2xl bg-[var(--color-accent-primary)]/15 px-4 py-3 text-sm leading-snug text-white/90">
+                  {t('clubPage.founderGift', { count: offer.founder_gift_left })}
+                </p>
+              ) : null}
 
-              {(['quarter', 'month'] as const).map((key) => (
+              {plans.map((key) => (
                 <label
                   key={key}
                   className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-4 transition-colors ${
@@ -209,13 +244,18 @@ const ClubPage: React.FC = () => {
                       {key === 'quarter' ? (
                         <span className="text-sm text-white/60">{t('clubPage.quarterHint')}</span>
                       ) : null}
+                      {key === 'half' ? (
+                        <span className="text-sm text-[var(--color-accent-primary)]">
+                          {t('clubPage.halfHint')}
+                        </span>
+                      ) : null}
                     </span>
                   </span>
                   <span className="flex flex-col items-end">
                     <span className="font-[family-name:var(--font-heading)] text-2xl font-bold">
-                      {formatEur(offer.prices[key], locale)}
+                      {formatEur(priceOf(key), locale)}
                     </span>
-                    {offer.founder ? (
+                    {offer.founder && typeof offer.regular_prices[key] === 'number' ? (
                       <s className="text-sm text-white/50">
                         {formatEur(offer.regular_prices[key], locale)}
                       </s>
@@ -244,7 +284,9 @@ const ClubPage: React.FC = () => {
               >
                 {submitting
                   ? t('clubPage.redirecting')
-                  : t('clubPage.pay', { price: formatEur(offer.prices[plan], locale) })}
+                  : closed
+                    ? t('clubPage.renew')
+                    : t('clubPage.pay', { price: formatEur(priceOf(plan), locale) })}
               </button>
 
               {error ? <p className="text-sm text-red-300">{error}</p> : null}

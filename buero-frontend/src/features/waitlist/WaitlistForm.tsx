@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { apiInstance } from '@/api/apiInstance';
 import { API_ENDPOINTS } from '@/api/apiEndpoints';
 import { Check } from 'lucide-react';
+import { EmailSpamHint } from '@/components/ui';
 import { LEAD_MAGNET_FILENAME, LEAD_MAGNET_URL } from '@/helpers/leadMagnet';
 
 export type WaitlistFormProps = {
@@ -111,6 +112,7 @@ const WaitlistForm: FC<WaitlistFormProps> = ({
             </p>
           </>
         ) : null}
+        <EmailSpamHint />
       </div>
     );
   }

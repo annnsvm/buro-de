@@ -24,6 +24,7 @@ export function buildClubPaidEmail(opts: {
   joinUrl: string | null;
   paidUntil: Date;
   renewal: boolean;
+  gifts?: { founderZoom: boolean; halfLesson: boolean };
 }): { subject: string; html: string; text: string } {
   const subject = opts.renewal
     ? "Клуб продовжено"
@@ -39,7 +40,21 @@ export function buildClubPaidEmail(opts: {
     : "Посилання в групу надішлемо окремим листом, щойно вона відкриється.";
 
   const advice =
-    "Перший крок на 5 хвилин: у групі відкрий «Почни тут», а потім напиши в «Знайомство» своє місто, рівень і для чого тобі німецька.";
+    "Перший крок на 5 хвилин: у групі відкрий закріплене повідомлення «Навігація», а потім напиши в чат своє місто, рівень і для чого тобі німецька.";
+
+  /** Подарунки: людина домовляється про час сама, листом у відповідь. */
+  const giftLines: string[] = [];
+  if (opts.gifts?.founderZoom) {
+    giftLines.push(
+      "Ти серед перших 30 засновників, тому тобі 15 хвилин у Zoom з Анею або Мішею: перевіримо рівень і скажемо, з яких уроків курсу почати.",
+    );
+  }
+  if (opts.gifts?.halfLesson) {
+    giftLines.push("До тарифу на пів року - індивідуальний урок на 30 хвилин.");
+  }
+  const giftNote = giftLines.length
+    ? `${giftLines.join(" ")} Щоб обрати час, просто відповідай на цей лист або напиши на burode452@gmail.com.`
+    : null;
 
   const parts = [paragraph(intro)];
   if (!opts.renewal) {
@@ -47,11 +62,13 @@ export function buildClubPaidEmail(opts: {
     if (opts.joinUrl) parts.push(button("Увійти в клуб", opts.joinUrl));
     parts.push(noteCard(advice, "Порада від Анни"));
   }
+  if (giftNote) parts.push(noteCard(giftNote, "Твій подарунок"));
 
   const text = [
     intro,
     "",
     ...(opts.renewal ? [] : [how, opts.joinUrl ?? "", "", advice]),
+    ...(giftNote ? ["", giftNote] : []),
   ].join("\n");
 
   return {

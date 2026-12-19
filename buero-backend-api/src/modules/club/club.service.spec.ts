@@ -197,17 +197,68 @@ describe("ClubService", () => {
     await service.createCheckout({ email: "a@b.c", plan: "quarter", now: opening });
     expect(payments[0]).toMatchObject({ amount: 1 });
     const offer = await service.getOffer(opening);
-    expect(offer.prices).toEqual({ month: 1, quarter: 1 });
+    expect(offer.prices).toEqual({ month: 1, quarter: 1, half: 1 });
   });
 
   it("charges the regular price after 31 January", async () => {
-    const { service, payments } = build();
+    const { service, payments } = build({ env: { CLUB_SALES_CLOSE_AT: "2027-03-01T00:00:00Z" } });
     await service.createCheckout({
       email: "a@b.c",
       plan: "month",
       now: new Date("2027-02-01T10:00:00Z"),
     });
     expect(payments[0]).toMatchObject({ amount: 19, founderPrice: false });
+  });
+
+  it("closes the first window on 31 January but still lets members renew", async () => {
+    const after = new Date("2027-02-01T10:00:00Z");
+    const old = member({ email: "old@x", paidUntil: new Date("2027-02-05T10:00:00Z"), founder: true });
+    const { service, payments } = build({ members: [old] });
+
+    const offer = await service.getOffer(after);
+    expect(offer).toMatchObject({ sales_open: false, sales_closed: true });
+    expect(offer.sales_close_at).toBe("2027-01-31T22:59:59.000Z");
+
+    await expect(
+      service.createCheckout({ email: "new@x", plan: "month", now: after }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    await service.createCheckout({ email: "old@x", plan: "quarter", now: after });
+    expect(payments[0]).toMatchObject({ amount: 29, founderPrice: true });
+  });
+
+  it("keeps a later window open when only the opening date is set", async () => {
+    const { service } = build({ env: { CLUB_SALES_OPEN_AT: "2027-03-15T09:00:00Z" } });
+    const offer = await service.getOffer(new Date("2027-03-20T10:00:00Z"));
+    expect(offer).toMatchObject({ sales_open: true, sales_closed: false, sales_close_at: null });
+  });
+
+  it("sells six months for 54 € to founders and promises the lesson gift", async () => {
+    const m = member();
+    const { service, payments, mailer } = build({ members: [m] });
+    await service.createCheckout({ email: m.email, plan: "half", now: opening });
+    expect(payments[0]).toMatchObject({ amount: 54, plan: "half" });
+
+    payments[0].orderReference = "club-h";
+    await service.markPaid("club-h", opening);
+    const letter = mailer.send.mock.calls[0][0];
+    expect(letter.text).toContain("індивідуальний урок на 30 хвилин");
+    expect(letter.text).toContain("перших 30 засновників");
+  });
+
+  it("does not promise the Zoom gift after the first 30 founders", async () => {
+    const others = Array.from({ length: 30 }, (_, i) =>
+      member({ id: `f${i}`, email: `f${i}@x`, joinCode: `f${i}`, founder: true }),
+    );
+    const m = member();
+    const { service, mailer } = build({
+      members: [...others, m],
+      payments: [
+        { id: "p1", memberId: "m1", orderReference: "club-z", plan: "month", amount: 12, status: "pending", founderPrice: true },
+      ],
+    });
+    await service.markPaid("club-z", opening);
+    expect(mailer.send.mock.calls[0][0].text).not.toContain("перших 30");
   });
 
   it("adds the paid period exactly once, however many times payment is confirmed", async () => {

@@ -1,16 +1,23 @@
 import { apiInstance } from './apiInstance';
 import { API_ENDPOINTS } from './apiEndpoints';
 
-export type ClubPlan = 'month' | 'quarter';
+export type ClubPlan = 'month' | 'quarter' | 'half';
 
 export type ClubOffer = {
   sales_open: boolean;
   sales_open_at: string;
+  /** Коли закривається вікно продажів (старий бекенд цього поля не має). */
+  sales_close_at?: string | null;
+  /** Вікно вже закрилося: новим - лист очікування, учасникам - продовження. */
+  sales_closed?: boolean;
   founder: boolean;
   founder_deadline: string;
   founder_seats_left: number;
-  prices: Record<ClubPlan, number>;
-  regular_prices: Record<ClubPlan, number>;
+  /** Скільки ще засновників отримають 15 хв у Zoom. */
+  founder_gift_left?: number;
+  /** half може не прийти від старого бекенду: тоді тариф просто не показуємо. */
+  prices: Partial<Record<ClubPlan, number>>;
+  regular_prices: Partial<Record<ClubPlan, number>>;
 };
 
 export type ClubCheckoutStatus = {

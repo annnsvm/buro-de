@@ -15,6 +15,7 @@ import { buildClubPaidEmail } from "./club-email.templates";
 import { CLUB_MESSAGES } from "./club-messages";
 import {
   FOUNDER_DEADLINE,
+  FOUNDER_GIFT_SEATS,
   FOUNDER_GRACE_DAYS,
   FOUNDER_SEATS,
   type ClubPlan,
@@ -46,14 +47,24 @@ export type ClubCheckoutStatus = {
 };
 
 export type ClubOffer = {
+  /** Чи можна зараз купити новому учаснику. Продовжити учасник може й між вікнами. */
   sales_open: boolean;
   sales_open_at: string;
+  /** Коли вікно закривається. Null - вікно без дати закриття. */
+  sales_close_at: string | null;
+  /** Вікно вже закрилося: на сторінці знову лист очікування і «продовжити» для учасників. */
+  sales_closed: boolean;
   founder: boolean;
   founder_deadline: string;
   founder_seats_left: number;
-  prices: { month: number; quarter: number };
-  regular_prices: { month: number; quarter: number };
+  /** Скільки ще засновників отримають подарунок: 15 хв у Zoom. */
+  founder_gift_left: number;
+  prices: Record<ClubPlan, number>;
+  regular_prices: Record<ClubPlan, number>;
 };
+
+/** Подарунки, про які людині треба сказати після оплати. */
+export type ClubGifts = { founderZoom: boolean; halfLesson: boolean };
 
 type TelegramUser = { id: number; username?: string; first_name?: string };
 
@@ -97,6 +108,27 @@ export class ClubService {
   }
 
   /**
+   * Коли закривається вікно продажів.
+   *
+   * CLUB_SALES_CLOSE_AT у Render задає його явно (так відкриваємо наступні вікна). Без неї
+   * перше вікно закривається разом із ціною засновника, 31.01. Якщо ж відкриття вже
+   * пізніше за 31.01 (наступне вікно, а закриття забули задати), вікно без кінця: краще
+   * продавати довше, ніж випадково закрити сторінку одразу після відкриття.
+   */
+  salesCloseAt(): Date | null {
+    const raw = this.config.get<string>("CLUB_SALES_CLOSE_AT")?.trim();
+    const parsed = raw ? new Date(raw) : null;
+    if (parsed && !Number.isNaN(parsed.getTime())) return parsed;
+    return this.salesOpenAt().getTime() < FOUNDER_DEADLINE.getTime() ? FOUNDER_DEADLINE : null;
+  }
+
+  private salesWindow(now: Date): { open: boolean; closed: boolean } {
+    const closeAt = this.salesCloseAt();
+    const closed = Boolean(closeAt && now.getTime() > closeAt.getTime());
+    return { open: now.getTime() >= this.salesOpenAt().getTime() && !closed, closed };
+  }
+
+  /**
    * Тестова ціна: якщо в Render задано CLUB_TEST_PRICE_EUR (наприклад 1), обидва тарифи
    * коштують стільки. Лише для перевірки оплати; після тесту змінну прибрати.
    */
@@ -119,15 +151,20 @@ export class ClubService {
     const founders = await this.foundersSoFar();
     const founder = paysFounderPrice({ now, foundersSoFar: founders });
     const openAt = this.salesOpenAt();
+    const closeAt = this.salesCloseAt();
+    const window = this.salesWindow(now);
     const testPrice = this.testPrice();
     return {
-      sales_open: now.getTime() >= openAt.getTime(),
+      sales_open: window.open,
       sales_open_at: openAt.toISOString(),
+      sales_close_at: closeAt?.toISOString() ?? null,
+      sales_closed: window.closed,
       founder,
       founder_deadline: FOUNDER_DEADLINE.toISOString(),
       founder_seats_left: Math.max(0, FOUNDER_SEATS - founders),
+      founder_gift_left: Math.max(0, FOUNDER_GIFT_SEATS - founders),
       prices: testPrice
-        ? { month: testPrice, quarter: testPrice }
+        ? { month: testPrice, quarter: testPrice, half: testPrice }
         : founder
           ? CLUB_PRICES_EUR.founder
           : CLUB_PRICES_EUR.regular,
@@ -148,11 +185,22 @@ export class ClubService {
     now?: Date;
   }): Promise<{ url: string; order_reference: string }> {
     const now = params.now ?? new Date();
-    if (now.getTime() < this.salesOpenAt().getTime()) {
-      throw new ForbiddenException("The club is not open yet");
+    const email = params.email.trim().toLowerCase();
+    const window = this.salesWindow(now);
+
+    if (!window.open) {
+      /**
+       * Між вікнами купити може лише той, хто вже був у клубі: продовження не чекає
+       * наступного вікна, інакше ми самі виганяли б людей, які хочуть залишитися.
+       */
+      const existing = await this.prisma.clubMember.findUnique({ where: { email } });
+      if (!window.closed || !existing?.paidUntil) {
+        throw new ForbiddenException(
+          window.closed ? "The club is closed until the next window" : "The club is not open yet",
+        );
+      }
     }
 
-    const email = params.email.trim().toLowerCase();
     const member = await this.prisma.clubMember.upsert({
       where: { email },
       create: { email, joinCode: this.newJoinCode() },
@@ -186,10 +234,11 @@ export class ClubService {
         orderDate: Math.floor(now.getTime() / 1000),
         amount,
         currency,
-        productName:
-          params.plan === "quarter"
-            ? "Büro.de Klub, 3 місяці"
-            : "Büro.de Klub, 1 місяць",
+        productName: {
+          month: "Büro.de Klub, 1 місяць",
+          quarter: "Büro.de Klub, 3 місяці",
+          half: "Büro.de Klub, 6 місяців",
+        }[params.plan],
         productPrice: amount,
         productCount: 1,
         returnUrl: this.wayForPay.getReturnUrl(),
@@ -273,6 +322,7 @@ export class ClubService {
     const member = payment.member;
     const renewal = Boolean(member.paidUntil);
     const period = nextPeriod(now, member.paidUntil, plan);
+    const wasFounder = member.founder;
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.clubPayment.updateMany({
@@ -299,6 +349,17 @@ export class ClubService {
     });
     if (!updated) return;
 
+    /**
+     * Подарунки. 15 хв у Zoom - першим FOUNDER_GIFT_SEATS засновникам: людина щойно стала
+     * засновником, тож її номер - це скільки засновників тепер усього. Урок 30 хв - до
+     * кожної оплати пів року.
+     */
+    const becameFounder = !wasFounder && updated.founder;
+    const gifts: ClubGifts = {
+      halfLesson: plan === "half",
+      founderZoom: becameFounder && (await this.foundersSoFar()) <= FOUNDER_GIFT_SEATS,
+    };
+
     this.logger.log(
       `Club paid: ${orderReference}, member ${member.id}, until ${period.end.toISOString()}`,
     );
@@ -317,11 +378,13 @@ export class ClubService {
         amount: Number(payment.amount),
         renewal,
         founder_price: payment.founderPrice,
+        gift_founder_zoom: gifts.founderZoom,
+        gift_half_lesson: gifts.halfLesson,
       },
     });
 
     const joinUrl = this.telegram.startLink(updated.joinCode);
-    await this.sendPaidEmail(updated.email, joinUrl, period.end, renewal);
+    await this.sendPaidEmail(updated.email, joinUrl, period.end, renewal, gifts);
 
     if (updated.telegramUserId) {
       await this.telegram.sendMessage(
@@ -528,7 +591,8 @@ export class ClubService {
     winback: number;
   }> {
     const result = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
-    const renewUrl = this.clubUrl();
+    /** ?renew=1 одразу відкриває форму продовження, навіть коли набір закрито. */
+    const renewUrl = `${this.clubUrl()}?renew=1`;
     const in3 = new Date(now.getTime() + 3 * DAY_MS);
     const in1 = new Date(now.getTime() + DAY_MS);
 
@@ -648,6 +712,7 @@ export class ClubService {
     joinUrl: string | null,
     paidUntil: Date,
     renewal: boolean,
+    gifts: ClubGifts,
   ): Promise<void> {
     try {
       const letter = buildClubPaidEmail({
@@ -655,6 +720,7 @@ export class ClubService {
         joinUrl,
         paidUntil,
         renewal,
+        gifts,
       });
       await this.mailer.send({ to: email, ...letter });
     } catch (error) {
