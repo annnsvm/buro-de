@@ -93,39 +93,25 @@ const ClubPage: React.FC = () => {
             ))}
           </ul>
           <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">{t('clubPage.how')}</p>
-
-          {/* Десктоп: Бюрошка з піднятими лапами кличе в клуб, по центру під текстом */}
-          <div className="mt-2 hidden items-center justify-center gap-5 lg:flex" aria-hidden>
-            <img
-              src="/images/club/buroschka-hurra.webp"
-              alt=""
-              width={400}
-              height={600}
-              loading="lazy"
-              className="club-hurra h-auto w-[10rem] shrink-0"
-            />
-            <div className="club-bubble relative rounded-2xl rounded-bl-sm bg-[#fffcfa] px-4 py-2.5 text-[var(--color-cod-gray-base)] shadow-lg">
-              <p className="text-base leading-tight font-bold">{t('clubPage.mascotDe')}</p>
-              <p className="text-sm leading-tight text-black/55">{t('clubPage.mascotUk')}</p>
-            </div>
-          </div>
         </div>
 
-        <div className="relative mt-32 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:p-8 lg:mt-0">
-          {/* Телефон: Бюрошка визирає з-за картки з цінами */}
-          <div className="pointer-events-none absolute -top-[8.5rem] right-6 flex items-end gap-2 sm:right-10 lg:hidden" aria-hidden>
-            <div className="club-bubble relative mb-16 rounded-2xl rounded-br-sm bg-[#fffcfa] px-3.5 py-2 text-[var(--color-cod-gray-base)] shadow-lg">
-              <p className="text-sm leading-tight font-bold">{t('clubPage.mascotDe')}</p>
-              <p className="text-xs leading-tight text-black/55">{t('clubPage.mascotUk')}</p>
+        <div className="relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8">
+          {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
+          <div
+            className="pointer-events-none absolute right-4 bottom-full flex items-end gap-2 sm:right-8"
+            aria-hidden
+          >
+            <div className="club-bubble mb-14 rounded-2xl rounded-br-sm bg-[#fffcfa] px-3.5 py-2 text-[var(--color-cod-gray-base)] shadow-lg">
+              <p className="text-sm leading-tight font-bold sm:text-base">{t('clubPage.mascotDe')}</p>
+              <p className="text-xs leading-tight text-black/55 sm:text-sm">{t('clubPage.mascotUk')}</p>
             </div>
-            <div className="h-[8.5rem] w-[8.5rem] overflow-hidden">
+            <div className="h-[8.5rem] w-[8.6rem] overflow-hidden sm:h-[9.5rem] sm:w-[9.6rem]">
               <img
-                src="/images/club/buroschka-peek.webp"
+                src="/images/club/buroschka-lean.webp"
                 alt=""
-                width={332}
-                height={498}
-                loading="lazy"
-                className="club-peek h-auto w-full"
+                width={480}
+                height={474}
+                className="club-peek h-full w-full object-contain object-bottom"
               />
             </div>
           </div>
