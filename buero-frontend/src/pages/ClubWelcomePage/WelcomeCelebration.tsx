@@ -43,18 +43,17 @@ const WelcomeCelebration: React.FC<Props> = ({ paidUntil, joinUrl, onClose }) =>
     >
       <Confetti />
       <div
-        className="club-pop-in relative w-full max-w-[28rem] rounded-[2rem] bg-[#fffcfa] px-6 pt-24 pb-7 text-[var(--color-cod-gray-base)] shadow-2xl sm:px-8"
+        className="club-pop-in relative w-full max-w-[28rem] rounded-[2rem] bg-[#fffcfa] px-6 pt-20 pb-7 text-[var(--color-cod-gray-base)] shadow-2xl sm:px-8"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="pointer-events-none absolute -top-[7.5rem] left-1/2 h-[12rem] w-[9rem] -translate-x-1/2 overflow-hidden">
-          <img
-            src="/images/club/buroschka.webp"
-            alt=""
-            width={332}
-            height={498}
-            className="club-mascot h-auto w-full"
-          />
-        </div>
+        {/* Бюрошка сидить на краю картки й бовтає ногами */}
+        <img
+          src="/images/club/buroschka-sit.webp"
+          alt=""
+          width={399}
+          height={600}
+          className="club-mascot pointer-events-none absolute -top-[8.5rem] left-1/2 h-auto w-[8.5rem] -translate-x-1/2"
+        />
         <button
           type="button"
           onClick={onClose}
