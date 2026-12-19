@@ -95,7 +95,24 @@ const ClubPage: React.FC = () => {
           <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">{t('clubPage.how')}</p>
         </div>
 
-        <div className="flex flex-col gap-5 rounded-[28px] border border-white/15 bg-white/[0.06] p-6 sm:p-8">
+        <div className="relative mt-32 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:p-8 lg:mt-28">
+          {/* Бюрошка визирає з-за картки з цінами */}
+          <div className="pointer-events-none absolute -top-[8.5rem] right-6 flex items-end gap-2 sm:right-10" aria-hidden>
+            <div className="club-bubble relative mb-16 rounded-2xl rounded-br-sm bg-[#fffcfa] px-3.5 py-2 text-[var(--color-cod-gray-base)] shadow-lg">
+              <p className="text-sm leading-tight font-bold">{t('clubPage.mascotDe')}</p>
+              <p className="text-xs leading-tight text-black/55">{t('clubPage.mascotUk')}</p>
+            </div>
+            <div className="club-mascot-hover pointer-events-auto h-[8.5rem] w-[8.5rem] overflow-hidden">
+              <img
+                src="/images/club/buroschka.webp"
+                alt=""
+                width={332}
+                height={498}
+                loading="lazy"
+                className="club-mascot-peek h-auto w-full"
+              />
+            </div>
+          </div>
           {!offer && !offerFailed ? (
             <p className="text-white/70">{t('clubPage.loading')}</p>
           ) : null}

@@ -1004,7 +1004,9 @@
     "checkoutError": "Could not create the payment. Check your email and try again.",
     "legalPrefix": "By clicking the button you agree to the",
     "legalOffer": "public offer",
-    "noAutoRenew": "No automatic charges: you renew yourself, whenever you like."
+    "noAutoRenew": "No automatic charges: you renew yourself, whenever you like.",
+    "mascotDe": "Na, kommst du mit?",
+    "mascotUk": "So, are you in?"
   },
   "clubWelcome": {
     "checking": "Checking your payment…",
