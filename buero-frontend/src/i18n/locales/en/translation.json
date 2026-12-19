@@ -1018,6 +1018,12 @@
     "pendingText": "The bank has not confirmed the payment yet. As soon as it does, we will email you the club access. If nothing arrives within 15 minutes, write to burode452@gmail.com.",
     "failedTitle": "Payment did not go through",
     "failedText": "No money was charged. You can try again with another card.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "celebrateTitle": "Yay, you're in!",
+    "celebrateText": "Büroschka is already waiting for you in the group. One step left.",
+    "step1": "Tap the button below to open our Telegram bot",
+    "step2": "Tap \"Start\" and the bot will send you the group link",
+    "step3": "Come in and say hi, we're all there)",
+    "close": "Close"
   }
 }

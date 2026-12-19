@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Container, Section } from '@/components/layout';
@@ -7,6 +7,7 @@ import { ICON_NAMES } from '@/helpers/iconNames';
 import { ROUTES } from '@/helpers/routes';
 import { clubApi, type ClubCheckoutStatus } from '@/api/clubApi';
 import { CLUB_ORDER_KEY } from '../ClubPage/ClubPage';
+import WelcomeCelebration from './WelcomeCelebration';
 
 /** WayForPay може підтвердити оплату пізніше, ніж людина повернеться на сайт. */
 const RETRY_DELAY_MS = 3000;
@@ -43,6 +44,8 @@ const ClubWelcomePage: React.FC = () => {
   );
   const [state, setState] = useState<ClubCheckoutStatus | null>(null);
   const [unknown, setUnknown] = useState(!orderReference);
+  const [celebrationClosed, setCelebrationClosed] = useState(false);
+  const closeCelebration = useCallback(() => setCelebrationClosed(true), []);
 
   useEffect(() => {
     if (!orderReference) return;
@@ -126,6 +129,13 @@ const ClubWelcomePage: React.FC = () => {
   return (
     <Section className="bg-[var(--color-cod-gray-base)] pt-32 pb-24 text-white">
       <Container className="flex max-w-[40rem] flex-col gap-5">{body}</Container>
+      {state?.status === 'paid' && !unknown && !celebrationClosed ? (
+        <WelcomeCelebration
+          paidUntil={state.paid_until ? formatBerlinDate(state.paid_until, locale) : null}
+          joinUrl={state.join_url}
+          onClose={closeCelebration}
+        />
+      ) : null}
     </Section>
   );
 };
