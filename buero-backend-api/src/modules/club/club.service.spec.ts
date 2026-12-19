@@ -49,7 +49,9 @@ const inRange = (value: Date | null, range: any): boolean => {
   return true;
 };
 
-function build(opts: { members?: Member[]; payments?: any[]; chatId?: string | null } = {}) {
+function build(
+  opts: { members?: Member[]; payments?: any[]; chatId?: string | null; env?: Record<string, string> } = {},
+) {
   const members: Member[] = opts.members ?? [];
   const payments: any[] = opts.payments ?? [];
 
@@ -122,7 +124,7 @@ function build(opts: { members?: Member[]; payments?: any[]; chatId?: string | n
 
   const config = {
     get: jest.fn((key: string) =>
-      ({ CLUB_SALES_OPEN_AT: "2027-01-05T09:00:00Z", CLUB_CRON_SECRET: "s3cret" })[key],
+      ({ CLUB_SALES_OPEN_AT: "2027-01-05T09:00:00Z", CLUB_CRON_SECRET: "s3cret", ...opts.env })[key],
     ),
   };
   const wayForPay = {
@@ -188,6 +190,14 @@ describe("ClubService", () => {
     expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 29, clientEmail: "anna@example.com" }),
     );
+  });
+
+  it("charges the test price when CLUB_TEST_PRICE_EUR is set", async () => {
+    const { service, payments } = build({ env: { CLUB_TEST_PRICE_EUR: "1" } });
+    await service.createCheckout({ email: "a@b.c", plan: "quarter", now: opening });
+    expect(payments[0]).toMatchObject({ amount: 1 });
+    const offer = await service.getOffer(opening);
+    expect(offer.prices).toEqual({ month: 1, quarter: 1 });
   });
 
   it("charges the regular price after 15 January", async () => {

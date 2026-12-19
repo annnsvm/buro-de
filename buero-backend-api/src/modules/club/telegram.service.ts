@@ -13,6 +13,19 @@ export type InlineButton = { text: string; url: string };
  * доходити до кінця, навіть якщо Telegram недоступний. Назовні йде результат або null,
  * а причина - в лог.
  */
+const SITE_URL = "https://www.buro-de.com";
+
+/**
+ * Telegram сам робить посиланням усе, що схоже на домен, і «Büro.de» веде на чужий сайт.
+ * Тому шлемо HTML: екрануємо текст, а кожне «Büro.de» робимо посиланням на наш сайт.
+ */
+export const toTelegramHtml = (text: string): string =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/Büro\.de/g, `<a href="${SITE_URL}">Büro.de</a>`);
+
 @Injectable()
 export class TelegramService {
   private readonly logger = new Logger(TelegramService.name);
@@ -88,7 +101,8 @@ export class TelegramService {
   ): Promise<unknown> {
     return this.call("sendMessage", {
       chat_id: chatId.toString(),
-      text,
+      text: toTelegramHtml(text),
+      parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       ...(buttons?.length
         ? { reply_markup: { inline_keyboard: buttons.map((b) => [b]) } }

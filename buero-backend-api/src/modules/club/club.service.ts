@@ -96,6 +96,16 @@ export class ClubService {
       : new Date(DEFAULT_SALES_OPEN_AT);
   }
 
+  /**
+   * Тестова ціна: якщо в Render задано CLUB_TEST_PRICE_EUR (наприклад 1), обидва тарифи
+   * коштують стільки. Лише для перевірки оплати; після тесту змінну прибрати.
+   */
+  private testPrice(): number | null {
+    const raw = this.config.get<string>("CLUB_TEST_PRICE_EUR")?.trim();
+    const value = raw ? Number(raw) : NaN;
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
   /** Сторінка клубу на сайті: туди ведуть усі «продовжити» й «оплатити». */
   clubUrl(): string {
     return `${this.mailer.getSiteUrl().replace(/\/$/, "")}/club`;
@@ -109,13 +119,18 @@ export class ClubService {
     const founders = await this.foundersSoFar();
     const founder = paysFounderPrice({ now, foundersSoFar: founders });
     const openAt = this.salesOpenAt();
+    const testPrice = this.testPrice();
     return {
       sales_open: now.getTime() >= openAt.getTime(),
       sales_open_at: openAt.toISOString(),
       founder,
       founder_deadline: FOUNDER_DEADLINE.toISOString(),
       founder_seats_left: Math.max(0, FOUNDER_SEATS - founders),
-      prices: founder ? CLUB_PRICES_EUR.founder : CLUB_PRICES_EUR.regular,
+      prices: testPrice
+        ? { month: testPrice, quarter: testPrice }
+        : founder
+          ? CLUB_PRICES_EUR.founder
+          : CLUB_PRICES_EUR.regular,
       regular_prices: CLUB_PRICES_EUR.regular,
     };
   }
@@ -149,7 +164,7 @@ export class ClubService {
       foundersSoFar: await this.foundersSoFar(),
       member,
     });
-    const amount = clubPrice(params.plan, founder);
+    const amount = this.testPrice() ?? clubPrice(params.plan, founder);
     const currency = this.wayForPay.getDefaultCurrency();
     const orderReference = `${CLUB_ORDER_PREFIX}${this.wayForPay.generateOrderReference()}`;
 
