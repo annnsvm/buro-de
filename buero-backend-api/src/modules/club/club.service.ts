@@ -77,6 +77,8 @@ export type ClubAppProfile = {
   member_since: string | null;
   /** Оплачував пів року: подарунок - індивідуальний урок 30 хв. */
   half_lesson_gift: boolean;
+  /** Початок поточного оплаченого періоду: від нього до paid_until малюємо смужку. */
+  period_start: string | null;
   renew_url: string;
   club_url: string;
 };
@@ -187,16 +189,21 @@ export class ClubService {
         founder: false,
         member_since: null,
         half_lesson_gift: false,
+        period_start: null,
       };
     }
 
-    const [first, half] = await Promise.all([
+    const [first, half, last] = await Promise.all([
       this.prisma.clubPayment.findFirst({
         where: { memberId: member.id, status: CLUB_PAYMENT_STATUS.paid },
         orderBy: { periodStart: "asc" },
       }),
       this.prisma.clubPayment.findFirst({
         where: { memberId: member.id, status: CLUB_PAYMENT_STATUS.paid, plan: "half" },
+      }),
+      this.prisma.clubPayment.findFirst({
+        where: { memberId: member.id, status: CLUB_PAYMENT_STATUS.paid },
+        orderBy: { periodStart: "desc" },
       }),
     ]);
     const active = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
@@ -207,6 +214,7 @@ export class ClubService {
       founder: member.founder,
       member_since: first?.periodStart?.toISOString() ?? null,
       half_lesson_gift: Boolean(half),
+      period_start: last?.periodStart?.toISOString() ?? null,
     };
   }
 

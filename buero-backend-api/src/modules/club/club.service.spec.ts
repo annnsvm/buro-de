@@ -387,6 +387,7 @@ describe("ClubService", () => {
       founder: true,
       member_since: "2027-01-05T10:00:00.000Z",
       half_lesson_gift: true,
+      period_start: "2027-01-05T10:00:00.000Z",
       renew_url: "https://www.buro-de.com/club?renew=1",
     });
   });

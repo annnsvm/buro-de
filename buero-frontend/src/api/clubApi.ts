@@ -27,6 +27,8 @@ export type ClubAppProfile = {
   founder: boolean;
   member_since: string | null;
   half_lesson_gift: boolean;
+  /** Початок поточного оплаченого періоду (для смужки до кінця доступу). */
+  period_start?: string | null;
   renew_url: string;
   club_url: string;
 };

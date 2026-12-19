@@ -1152,6 +1152,13 @@
     "tileCourses": "Курси",
     "tileCoursesHint": "A1 і A2.1",
     "tileLesson": "Урок 1 на 1",
-    "tileLessonHint": "з викладачем"
+    "tileLessonHint": "з викладачем",
+    "daysLeft_one": "Залишився {{count}} день",
+    "daysLeft_few": "Залишилось {{count}} дні",
+    "daysLeft_many": "Залишилось {{count}} днів",
+    "daysLeft_other": "Залишилось {{count}} дня",
+    "untilShort": "доступ до {{date}}",
+    "endingSoon": "Ось-ось закінчиться. Продовж, щоб залишитись у чаті і на зустрічах.",
+    "lastDay": "Сьогодні останній день доступу"
   }
 }

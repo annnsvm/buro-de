@@ -186,6 +186,15 @@ const ClubAppPage: React.FC = () => {
 
   const expired = profile.status === 'expired';
   const renewSoon = expired || (daysLeft !== null && daysLeft <= RENEW_SOON_DAYS);
+  /** Останній тиждень: смужка червоніє й пульсує. */
+  const endingSoon = !expired && daysLeft !== null && daysLeft <= 7;
+  const periodMs =
+    profile.paid_until && profile.period_start
+      ? new Date(profile.paid_until).getTime() - new Date(profile.period_start).getTime()
+      : 30 * 24 * 60 * 60 * 1000;
+  const leftShare = profile.paid_until
+    ? Math.min(1, Math.max(0, (new Date(profile.paid_until).getTime() - now) / periodMs))
+    : 0;
   const memberSince = profile.member_since ? new Date(profile.member_since).getTime() : now;
   const daysUntilWeek = (number: number) =>
     Math.max(1, Math.ceil((memberSince + (number - 1) * WEEK_MS - now) / (24 * 60 * 60 * 1000)));
@@ -286,18 +295,53 @@ const ClubAppPage: React.FC = () => {
               ? t('clubApp.hello', { name: profile.first_name })
               : t('clubApp.helloNoName')}
           </h1>
-          <p className="mt-2 pr-24 text-sm text-white/75">
-            {expired
-              ? t('clubApp.expired')
-              : profile.paid_until
-                ? t('clubApp.until', { date: formatBerlinDate(profile.paid_until, locale) })
-                : null}
-          </p>
           {profile.founder ? (
-            <span className="mt-3 inline-flex rounded-full bg-[var(--color-accent-primary)]/20 px-3 py-1 text-xs font-semibold text-[var(--color-accent-primary)]">
+            <span className="mt-2 inline-flex rounded-full bg-[var(--color-accent-primary)]/20 px-3 py-1 text-xs font-semibold text-[var(--color-accent-primary)]">
               {t('clubApp.founder')}
             </span>
           ) : null}
+
+          {/* Скільки лишилось до кінця доступу */}
+          <div className="relative mt-4">
+            {expired ? (
+              <p className="pr-24 text-sm text-white/75">{t('clubApp.expired')}</p>
+            ) : daysLeft !== null ? (
+              <>
+                <div className="flex items-baseline justify-between gap-3 pr-24">
+                  <p className={`text-base font-bold ${endingSoon ? 'text-[#ff8a6b]' : ''}`}>
+                    {daysLeft <= 0
+                      ? t('clubApp.lastDay')
+                      : t('clubApp.daysLeft', { count: daysLeft })}
+                  </p>
+                </div>
+                <div
+                  className="mt-2 h-2.5 w-[calc(100%-6rem)] overflow-hidden rounded-full bg-white/10"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(leftShare * 100)}
+                >
+                  <div
+                    className={`h-full rounded-full ${
+                      endingSoon
+                        ? 'animate-pulse bg-gradient-to-r from-[#ff5a3c] to-[#ff8a6b]'
+                        : 'bg-gradient-to-r from-[var(--color-accent-primary)] to-[#ffb08f]'
+                    }`}
+                    style={{ width: `${Math.max(4, leftShare * 100)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 pr-24 text-xs text-white/55">
+                  {endingSoon
+                    ? t('clubApp.endingSoon')
+                    : profile.paid_until
+                      ? t('clubApp.untilShort', {
+                          date: formatBerlinDate(profile.paid_until, locale),
+                        })
+                      : null}
+                </p>
+              </>
+            ) : null}
+          </div>
           {renewSoon ? (
             <button
               type="button"

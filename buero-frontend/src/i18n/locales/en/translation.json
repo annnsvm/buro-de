@@ -1113,6 +1113,11 @@
     "tileCourses": "Courses",
     "tileCoursesHint": "A1 and A2.1",
     "tileLesson": "1:1 lesson",
-    "tileLessonHint": "with a teacher"
+    "tileLessonHint": "with a teacher",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "untilShort": "access until {{date}}",
+    "endingSoon": "Almost over. Renew to stay in the chat and the meetings.",
+    "lastDay": "Today is your last day of access"
   }
 }
