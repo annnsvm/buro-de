@@ -192,7 +192,12 @@ export class ClubService {
             : "Büro.de Klub, 1 місяць",
         productPrice: amount,
         productCount: 1,
-        returnUrl: this.wayForPay.getReturnUrl(),
+        /**
+         * Своя адреса повернення, а не WAYFORPAY_RETURN_URL: та може вести просто на
+         * сторінку курсів, а там вхід на платформу, і людина не бачить кнопки в бота.
+         * Номер оплати в адресі - на випадок, якщо WayForPay не пришле його в тілі.
+         */
+        returnUrl: `${this.wayForPay.getServiceUrl()}/return?orderReference=${encodeURIComponent(orderReference)}`,
         serviceUrl: this.wayForPay.getServiceUrl(),
         clientEmail: email,
       });

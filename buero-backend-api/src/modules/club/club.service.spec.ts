@@ -190,6 +190,11 @@ describe("ClubService", () => {
     expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
       expect.objectContaining({ amount: 29, clientEmail: "anna@example.com" }),
     );
+    expect(wayForPay.createPaymentPageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        returnUrl: "https://api/webhook/return?orderReference=club-bd-1-abc",
+      }),
+    );
   });
 
   it("charges the test price when CLUB_TEST_PRICE_EUR is set", async () => {
