@@ -31,8 +31,6 @@ const TELEGRAM_SCRIPT = 'https://telegram.org/js/telegram-web-app.js';
 const SITE = 'https://www.buro-de.com';
 const DONE_KEY = 'club_app_done_weeks';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** За скільки днів до кінця показувати кнопку «Продовжити» головною. */
-const RENEW_SOON_DAYS = 14;
 
 const loadTelegram = (): Promise<TelegramWebApp | null> =>
   new Promise((resolve) => {
@@ -185,9 +183,6 @@ const ClubAppPage: React.FC = () => {
   }
 
   const expired = profile.status === 'expired';
-  const renewSoon = expired || (daysLeft !== null && daysLeft <= RENEW_SOON_DAYS);
-  /** Останній тиждень: смужка червоніє й пульсує. */
-  const endingSoon = !expired && daysLeft !== null && daysLeft <= 7;
   const periodMs =
     profile.paid_until && profile.period_start
       ? new Date(profile.paid_until).getTime() - new Date(profile.period_start).getTime()
@@ -308,7 +303,7 @@ const ClubAppPage: React.FC = () => {
             ) : daysLeft !== null ? (
               <>
                 <div className="flex items-baseline justify-between gap-3 pr-24">
-                  <p className={`text-base font-bold ${endingSoon ? 'text-[#ff8a6b]' : ''}`}>
+                  <p className="text-base font-bold">
                     {daysLeft <= 0
                       ? t('clubApp.lastDay')
                       : t('clubApp.daysLeft', { count: daysLeft })}
@@ -322,35 +317,20 @@ const ClubAppPage: React.FC = () => {
                   aria-valuenow={Math.round(leftShare * 100)}
                 >
                   <div
-                    className={`h-full rounded-full ${
-                      endingSoon
-                        ? 'animate-pulse bg-gradient-to-r from-[#ff5a3c] to-[#ff8a6b]'
-                        : 'bg-gradient-to-r from-[var(--color-accent-primary)] to-[#ffb08f]'
-                    }`}
+                    className="h-full rounded-full bg-gradient-to-r from-[var(--color-accent-primary)] to-[#ffb08f]"
                     style={{ width: `${Math.max(4, leftShare * 100)}%` }}
                   />
                 </div>
                 <p className="mt-1.5 pr-24 text-xs text-white/55">
-                  {endingSoon
-                    ? t('clubApp.endingSoon')
-                    : profile.paid_until
-                      ? t('clubApp.untilShort', {
-                          date: formatBerlinDate(profile.paid_until, locale),
-                        })
-                      : null}
+                  {profile.paid_until
+                    ? t('clubApp.untilShort', {
+                        date: formatBerlinDate(profile.paid_until, locale),
+                      })
+                    : null}
                 </p>
               </>
             ) : null}
           </div>
-          {renewSoon ? (
-            <button
-              type="button"
-              className={`${button} relative mt-4`}
-              onClick={() => open(profile.renew_url)}
-            >
-              {t('clubApp.renew')}
-            </button>
-          ) : null}
         </section>
 
         {/* Шлях: поточний тиждень великою карткою */}

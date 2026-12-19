@@ -1061,7 +1061,6 @@
     "until": "Member until {{date}}",
     "expired": "Your access has ended. You can come back any time.",
     "founder": "Founding member",
-    "renew": "Renew the club",
     "pathTitle": "Your path: 30 days \"Stop staying silent\"",
     "pathHint": "One task and its course lesson each week. The next week opens by itself.",
     "week": "Week {{number}}",
@@ -1117,7 +1116,6 @@
     "daysLeft_one": "{{count}} day left",
     "daysLeft_other": "{{count}} days left",
     "untilShort": "access until {{date}}",
-    "endingSoon": "Almost over. Renew to stay in the chat and the meetings.",
     "lastDay": "Today is your last day of access"
   }
 }
