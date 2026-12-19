@@ -20,14 +20,14 @@ const EmailSpamHint: React.FC<EmailSpamHintProps> = ({ className = '', tone = 'd
   return (
     <p
       role="note"
-      className={`flex items-start gap-2 rounded-xl px-3 py-2 text-left text-xs leading-snug ${
+      className={`flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs leading-snug ${
         isDark ? 'bg-white/[0.07] text-white/75' : 'bg-[#f5ede8] text-black/65'
       } ${className}`}
     >
       <MailWarning
         size={16}
         strokeWidth={2.25}
-        className="mt-px shrink-0 text-[var(--color-accent-primary)]"
+        className="shrink-0 text-[var(--color-accent-primary)]"
         aria-hidden
       />
       <span>
