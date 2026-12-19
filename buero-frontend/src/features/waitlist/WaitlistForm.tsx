@@ -112,7 +112,7 @@ const WaitlistForm: FC<WaitlistFormProps> = ({
             </p>
           </>
         ) : null}
-        <EmailSpamHint />
+        <EmailSpamHint tone={tone} />
       </div>
     );
   }

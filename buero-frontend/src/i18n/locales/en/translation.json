@@ -1046,7 +1046,7 @@
     "close": "Close"
   },
   "emailSpamHint": {
-    "title": "Can't see the email? Check Spam and Promotions",
-    "text": "Gmail often hides our first email there. Found it? Click \"Not spam\" or drag it to Primary, and the next ones will arrive as they should."
+    "title": "Can't see the email?",
+    "text": "Check Spam and Promotions."
   }
 }

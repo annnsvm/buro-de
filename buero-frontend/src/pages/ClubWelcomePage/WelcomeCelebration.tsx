@@ -106,7 +106,7 @@ const WelcomeCelebration: React.FC<Props> = ({ paidUntil, joinUrl, onClose }) =>
           <p className="mt-6 text-center text-sm text-black/70">{t('clubWelcome.linkByEmail')}</p>
         )}
         <p className="mt-3 text-center text-sm text-black/50">{t('clubWelcome.emailCopy')}</p>
-        <EmailSpamHint className="mt-4" />
+        <EmailSpamHint tone="light" className="mt-3" />
       </div>
     </div>
   );
