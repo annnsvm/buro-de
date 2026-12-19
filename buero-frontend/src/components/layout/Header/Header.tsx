@@ -9,7 +9,12 @@ import HeaderAuthBar from './HeaderAuthBar';
 import HeaderMobileMenu from './HeaderMobileMenu';
 import LanguageSwitcher from './LanguageSwitcher';
 
-const Header = () => {
+type HeaderProps = {
+  /** Лише логотип, без меню й входу: для сторінки оплати клубу. */
+  minimal?: boolean;
+};
+
+const Header = ({ minimal = false }: HeaderProps) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const [isOpen, setIsOpen] = useState(false);
@@ -29,23 +34,29 @@ const Header = () => {
             >
               <Logo width={88} height={35} isLight = {isLight}/>
             </Link>
-            <HeaderNavBar
-              pathname={pathname}
-              isLight={isLight}
-              className="hidden lg:flex"
-            />
+            {!minimal && (
+              <HeaderNavBar
+                pathname={pathname}
+                isLight={isLight}
+                className="hidden lg:flex"
+              />
+            )}
           </div>
-          <div className="hidden items-center gap-2 lg:flex">
-            <LanguageSwitcher isLight={isLight} />
-            <HeaderAuthBar isLight={isLight} />
-          </div>
-          <HeaderMobileMenu
-            isOpen={isOpen}
-            setIsOpen={setIsOpen}
-            isLight={isLight}
-            pathname={pathname}
-            className="flex lg:hidden"
-          />
+          {!minimal && (
+            <>
+              <div className="hidden items-center gap-2 lg:flex">
+                <LanguageSwitcher isLight={isLight} />
+                <HeaderAuthBar isLight={isLight} />
+              </div>
+              <HeaderMobileMenu
+                isOpen={isOpen}
+                setIsOpen={setIsOpen}
+                isLight={isLight}
+                pathname={pathname}
+                className="flex lg:hidden"
+              />
+            </>
+          )}
         </div>
       </Container>
     </header>
