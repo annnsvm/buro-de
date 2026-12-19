@@ -199,35 +199,37 @@ const ClubAppPage: React.FC = () => {
       key: 'meetings',
       title: t('clubApp.tileMeetings'),
       hint: t('clubApp.tileMeetingsHint'),
-      image: '/images/club/buroschka-sit.webp',
+      image: '/images/club/app/tile-meetings.webp',
+      scene: '/images/club/app/meetings.webp',
       tone: 'from-[#ffd9c9] to-[#ffeee6]',
-      blob: 'bg-[#e76e50]/40',
     },
     {
       key: 'bonuses',
       title: t('clubApp.tileBonuses'),
       hint: t('clubApp.tileBonusesHint'),
-      image: '/images/club/app/hurra.webp',
+      image: '/images/club/app/tile-bonuses.webp',
+      scene: '/images/club/app/bonuses.webp',
       tone: 'from-[#d7efe4] to-[#f0faf5]',
-      blob: 'bg-[#6fcf9f]/40',
     },
     {
       key: 'courses',
       title: t('clubApp.tileCourses'),
       hint: t('clubApp.tileCoursesHint'),
-      image: '/images/club/app/peek.webp',
+      image: '/images/club/app/tile-courses.webp',
+      scene: '/images/club/app/courses.webp',
       tone: 'from-[#fde7c2] to-[#fff6e6]',
-      blob: 'bg-[#f5b84b]/45',
     },
     {
       key: 'lesson',
       title: t('clubApp.tileLesson'),
       hint: t('clubApp.tileLessonHint'),
-      image: '/images/club/buroschka-lean.webp',
+      image: '/images/club/app/tile-lesson.webp',
+      scene: '/images/club/app/lesson.webp',
       tone: 'from-[#e3e0fb] to-[#f5f3ff]',
-      blob: 'bg-[#8f84f0]/35',
     },
   ];
+
+  const sheetTile = tiles.find((tile) => tile.key === sheet) ?? null;
 
   const lessonButtons = (lessons: { courseId: string; label: string }[]) => (
     <div className="flex flex-col gap-2">
@@ -432,25 +434,19 @@ const ClubAppPage: React.FC = () => {
                   className={`absolute top-0 left-0 h-5 w-16 rounded-t-xl bg-gradient-to-b ${tile.tone}`}
                 />
                 <span
-                  className={`relative block h-36 overflow-hidden rounded-2xl rounded-tl-none border border-black/5 bg-gradient-to-br p-3 ${tile.tone}`}
+                  className={`relative block overflow-hidden rounded-2xl rounded-tl-none border border-black/5 bg-gradient-to-br shadow-[0_12px_24px_-18px_rgba(10,10,10,0.5)] ${tile.tone}`}
                 >
-                  <span
-                    aria-hidden
-                    className={`absolute -right-6 -bottom-6 h-24 w-24 rounded-full blur-2xl ${tile.blob}`}
-                  />
                   <img
                     src={tile.image}
                     alt=""
-                    width={240}
-                    height={240}
+                    width={640}
+                    height={480}
                     loading="lazy"
-                    className="absolute -right-3 -bottom-4 h-28 w-28 object-contain drop-shadow-md"
+                    className="aspect-[4/3] w-full object-cover"
                   />
-                  <span className="relative block text-base leading-tight font-bold">
-                    {tile.title}
-                  </span>
-                  <span className="relative mt-0.5 block pr-12 text-xs text-black/55">
-                    {tile.hint}
+                  <span className="block px-3 pt-2 pb-3">
+                    <span className="block text-base leading-tight font-bold">{tile.title}</span>
+                    <span className="mt-0.5 block text-xs text-black/55">{tile.hint}</span>
                   </span>
                 </span>
               </button>
@@ -519,25 +515,28 @@ const ClubAppPage: React.FC = () => {
               </>
             ) : null}
 
+            {sheetTile ? (
+              <img
+                src={sheetTile.scene}
+                alt=""
+                width={960}
+                height={540}
+                className="mb-4 aspect-video w-full rounded-2xl object-cover"
+              />
+            ) : null}
+
             {sheet === 'meetings' ? (
               <>
-                <h3 className="pr-10 text-2xl font-bold">{t('clubApp.meetingsTitle')}</h3>
+                <h3 className="text-2xl font-bold">{t('clubApp.meetingsTitle')}</h3>
                 <p className="mt-2 text-base text-black/75">
                   {t(`clubApp.${CLUB_MEETINGS_DAY_KEY}`)}
                 </p>
-                <img
-                  src="/images/club/buroschka-sit.webp"
-                  alt=""
-                  width={240}
-                  height={240}
-                  className="mx-auto mt-4 h-36 w-36 object-contain"
-                />
               </>
             ) : null}
 
             {sheet === 'bonuses' ? (
               <>
-                <h3 className="pr-10 text-2xl font-bold">{t('clubApp.bonusesTitle')}</h3>
+                <h3 className="text-2xl font-bold">{t('clubApp.bonusesTitle')}</h3>
                 <ul className="mt-4 flex flex-col gap-2">
                   {CLUB_BONUSES.map((bonus) => (
                     <li key={bonus.key}>
@@ -565,7 +564,7 @@ const ClubAppPage: React.FC = () => {
 
             {sheet === 'courses' ? (
               <>
-                <h3 className="pr-10 text-2xl font-bold">{t('clubApp.coursesTitle')}</h3>
+                <h3 className="text-2xl font-bold">{t('clubApp.coursesTitle')}</h3>
                 <p className="mt-2 text-base text-black/70">{t('clubApp.coursesHint')}</p>
                 <div className="mt-4">
                   {lessonButtons([
@@ -578,7 +577,7 @@ const ClubAppPage: React.FC = () => {
 
             {sheet === 'lesson' ? (
               <>
-                <h3 className="pr-10 text-2xl font-bold">{t('clubApp.tileLesson')}</h3>
+                <h3 className="text-2xl font-bold">{t('clubApp.tileLesson')}</h3>
                 {profile.half_lesson_gift ? (
                   <p className="mt-2 text-base text-black/75">{t('clubApp.halfGift')}</p>
                 ) : null}
