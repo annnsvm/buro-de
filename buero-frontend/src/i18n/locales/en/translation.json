@@ -1048,5 +1048,55 @@
   "emailSpamHint": {
     "title": "Can't see the email?",
     "text": "Check Spam and Promotions."
+  },
+  "clubApp": {
+    "loading": "Opening your cabinet…",
+    "outside": "The cabinet opens in Telegram: go to @BuroDeKlubBot and tap \"Кабінет\" at the bottom.",
+    "error": "Could not load the cabinet. Close it and open it again.",
+    "unknownTitle": "You are not in the club yet",
+    "unknownText": "This Telegram is not linked to a payment. If you have paid, open the bot from the link in the email you got after paying.",
+    "join": "Join the club",
+    "hello": "Hi, {{name}}!",
+    "helloNoName": "Hi!",
+    "until": "Member until {{date}}",
+    "expired": "Your access has ended. You can come back any time.",
+    "founder": "Founding member",
+    "renew": "Renew the club",
+    "pathTitle": "Your path: 30 days \"Stop staying silent\"",
+    "pathHint": "One task and its course lesson each week. The next week opens by itself.",
+    "week": "Week {{number}}",
+    "locked": "Not open yet",
+    "markDone": "Done?",
+    "done": "Done",
+    "week1": {
+      "title": "I introduce myself",
+      "task": "A 30-second voice message: your name, where you are from, where you live. Post it in the chat."
+    },
+    "week2": {
+      "title": "I spell things out",
+      "task": "Spell your surname, street and phone number, as you would for a Termin."
+    },
+    "week3": {
+      "title": "I ask again",
+      "task": "Wie bitte? Langsamer, bitte. Listen to an office answering machine and write what you understood."
+    },
+    "week4": {
+      "title": "I book a doctor",
+      "task": "Read the dialogue aloud 3 times; on Sunday we play it in pairs."
+    },
+    "meetingsTitle": "Zoom sessions",
+    "meetingsSunday": "Every Sunday. The link appears in the club chat an hour before.",
+    "bonusesTitle": "Bonuses",
+    "bonusPhrases": "PDF \"Phrases that save the day\"",
+    "bonusDoctor": "Cheat sheet \"Doctor and Termin\"",
+    "bonusLetters": "Letter templates: Jobcenter, Vermieter",
+    "openBonus": "Open",
+    "soon": "soon",
+    "halfGift": "A 30-minute private lesson (6-month plan): reply to the email you got after paying to pick a time.",
+    "coursesTitle": "Büro.de courses",
+    "coursesHint": "Rules and explanations live in the lessons. The first A1 module is free.",
+    "courseA1": "A1 course \"Hallo, Deutsch!\"",
+    "courseA21": "A2.1 course \"Ich kann das!\"",
+    "privateLesson": "Book a private lesson"
   }
 }

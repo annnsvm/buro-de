@@ -9,7 +9,11 @@ import {
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import { ClubService } from "./club.service";
-import { ClubCheckoutDto, ClubCheckoutStatusDto } from "./dto/club-checkout.dto";
+import {
+  ClubAppDto,
+  ClubCheckoutDto,
+  ClubCheckoutStatusDto,
+} from "./dto/club-checkout.dto";
 
 @ApiTags("club")
 @Controller("club")
@@ -51,6 +55,19 @@ export class ClubController {
   @ApiResponse({ status: 404, description: "Payment not found" })
   status(@Body() dto: ClubCheckoutStatusDto) {
     return this.club.checkoutStatus(dto.order_reference);
+  }
+
+  @Post("app/me")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Club member cabinet",
+    description:
+      "For the Telegram Mini App. Takes the signed initData from Telegram and returns the member's status and path.",
+  })
+  @ApiResponse({ status: 401, description: "initData is not signed by our bot or is too old" })
+  appMe(@Body() dto: ClubAppDto) {
+    return this.club.getAppProfile(dto.init_data);
   }
 
   /** Щоденна перевірка: нагадування, видалення, повернення. Запускає розклад у GitHub Actions. */

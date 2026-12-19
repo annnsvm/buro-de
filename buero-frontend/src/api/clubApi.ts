@@ -20,6 +20,17 @@ export type ClubOffer = {
   regular_prices: Partial<Record<ClubPlan, number>>;
 };
 
+export type ClubAppProfile = {
+  status: 'member' | 'expired' | 'unknown';
+  first_name: string | null;
+  paid_until: string | null;
+  founder: boolean;
+  member_since: string | null;
+  half_lesson_gift: boolean;
+  renew_url: string;
+  club_url: string;
+};
+
 export type ClubCheckoutStatus = {
   status: 'pending' | 'paid' | 'failed';
   paid_until: string | null;
@@ -31,6 +42,14 @@ export type ClubCheckoutStatus = {
  * Що й за скільки списати, вирішує сервер: тут лише показ.
  */
 export const clubApi = {
+  /** Особистий кабінет у Telegram: сервер перевіряє підпис initData і віддає статус. */
+  getAppProfile: async (initData: string): Promise<ClubAppProfile> => {
+    const response = await apiInstance.post<ClubAppProfile>(API_ENDPOINTS.club.appMe, {
+      init_data: initData,
+    });
+    return response.data;
+  },
+
   getOffer: async (): Promise<ClubOffer> => {
     const response = await apiInstance.get<ClubOffer>(API_ENDPOINTS.club.offer);
     return response.data;

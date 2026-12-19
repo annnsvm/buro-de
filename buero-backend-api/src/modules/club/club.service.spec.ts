@@ -118,6 +118,19 @@ function build(
         return { count: 1 };
       }),
       update: jest.fn(),
+      findFirst: jest.fn(async ({ where, orderBy }: any) => {
+        const list = payments
+          .filter(
+            (x) =>
+              x.memberId === where.memberId &&
+              (where.status === undefined || x.status === where.status) &&
+              (where.plan === undefined || x.plan === where.plan),
+          )
+          .sort((a, b) =>
+            orderBy ? (a.periodStart?.getTime() ?? 0) - (b.periodStart?.getTime() ?? 0) : 0,
+          );
+        return list[0] ?? null;
+      }),
     },
   };
   prisma.$transaction = jest.fn(async (fn: any) => fn(prisma));
@@ -143,6 +156,9 @@ function build(
     approveJoinRequest: jest.fn().mockResolvedValue(true),
     declineJoinRequest: jest.fn().mockResolvedValue(true),
     removeFromClub: jest.fn().mockResolvedValue(true),
+    verifyWebApp: jest.fn((data: string) =>
+      data === "good" ? { id: 42, first_name: "Оля" } : null,
+    ),
   };
   const mailer = {
     getSiteUrl: () => "https://www.buro-de.com",
@@ -345,6 +361,40 @@ describe("ClubService", () => {
     expect(second).toEqual({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
     expect(telegram.removeFromClub).toHaveBeenCalledTimes(1);
     expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(3));
+  });
+
+  it("shows the cabinet only to a Telegram the bot can verify", async () => {
+    const m = member({
+      telegramUserId: BigInt(42),
+      paidUntil: new Date("2027-07-05T10:00:00Z"),
+      founder: true,
+    });
+    const { service } = build({
+      members: [m],
+      payments: [
+        { id: "p2", memberId: "m1", plan: "half", status: "paid", periodStart: new Date("2027-02-05T10:00:00Z") },
+        { id: "p1", memberId: "m1", plan: "month", status: "paid", periodStart: new Date("2027-01-05T10:00:00Z") },
+      ],
+    });
+
+    await expect(service.getAppProfile("forged", opening)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    const profile = await service.getAppProfile("good", opening);
+    expect(profile).toMatchObject({
+      status: "member",
+      first_name: "Оля",
+      founder: true,
+      member_since: "2027-01-05T10:00:00.000Z",
+      half_lesson_gift: true,
+      renew_url: "https://www.buro-de.com/club?renew=1",
+    });
+  });
+
+  it("tells a stranger in the cabinet that there is no membership", async () => {
+    const { service } = build();
+    const profile = await service.getAppProfile("good", opening);
+    expect(profile.status).toBe("unknown");
   });
 
   it("guards the scheduler with a secret", () => {

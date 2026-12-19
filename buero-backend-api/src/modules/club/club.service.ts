@@ -66,6 +66,21 @@ export type ClubOffer = {
 /** Подарунки, про які людині треба сказати після оплати. */
 export type ClubGifts = { founderZoom: boolean; halfLesson: boolean };
 
+/** Що бачить людина в особистому кабінеті (Mini App у Telegram). */
+export type ClubAppProfile = {
+  /** member - доступ активний, expired - був і закінчився, unknown - цей Telegram не прив'язаний. */
+  status: "member" | "expired" | "unknown";
+  first_name: string | null;
+  paid_until: string | null;
+  founder: boolean;
+  /** Коли почався перший оплачений період: від нього рахуємо тижні шляху. */
+  member_since: string | null;
+  /** Оплачував пів року: подарунок - індивідуальний урок 30 хв. */
+  half_lesson_gift: boolean;
+  renew_url: string;
+  club_url: string;
+};
+
 type TelegramUser = { id: number; username?: string; first_name?: string };
 
 export type TelegramUpdate = {
@@ -141,6 +156,58 @@ export class ClubService {
   /** Сторінка клубу на сайті: туди ведуть усі «продовжити» й «оплатити». */
   clubUrl(): string {
     return `${this.mailer.getSiteUrl().replace(/\/$/, "")}/club`;
+  }
+
+  /** Особистий кабінет: Mini App, який відкривається кнопкою «Кабінет» у боті. */
+  appUrl(): string {
+    return `${this.clubUrl()}/app`;
+  }
+
+  /**
+   * Дані для кабінету. Людину впізнаємо за підписаним initData від Telegram, без логіна.
+   * Чужий або застарілий підпис - 401, щоб ніхто не підставив чужий Telegram id.
+   */
+  async getAppProfile(initData: string, now = new Date()): Promise<ClubAppProfile> {
+    const user = this.telegram.verifyWebApp(initData);
+    if (!user) throw new UnauthorizedException("Invalid Telegram data");
+
+    const base = {
+      first_name: user.first_name ?? null,
+      renew_url: `${this.clubUrl()}?renew=1`,
+      club_url: this.clubUrl(),
+    };
+    const member = await this.prisma.clubMember.findUnique({
+      where: { telegramUserId: BigInt(user.id) },
+    });
+    if (!member) {
+      return {
+        ...base,
+        status: "unknown",
+        paid_until: null,
+        founder: false,
+        member_since: null,
+        half_lesson_gift: false,
+      };
+    }
+
+    const [first, half] = await Promise.all([
+      this.prisma.clubPayment.findFirst({
+        where: { memberId: member.id, status: CLUB_PAYMENT_STATUS.paid },
+        orderBy: { periodStart: "asc" },
+      }),
+      this.prisma.clubPayment.findFirst({
+        where: { memberId: member.id, status: CLUB_PAYMENT_STATUS.paid, plan: "half" },
+      }),
+    ]);
+    const active = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
+    return {
+      ...base,
+      status: active ? "member" : "expired",
+      paid_until: member.paidUntil?.toISOString() ?? null,
+      founder: member.founder,
+      member_since: first?.periodStart?.toISOString() ?? null,
+      half_lesson_gift: Boolean(half),
+    };
   }
 
   private foundersSoFar(): Promise<number> {
