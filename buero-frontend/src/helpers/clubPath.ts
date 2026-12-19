@@ -12,9 +12,17 @@ export const CLUB_COURSE_A21_ID = '1a064639-a1fd-4319-ad44-08d01cfb3b55';
 
 export type ClubPathLesson = { courseId: string; label: string };
 
-export const CLUB_PATH_WEEKS: { key: string; lessons: ClubPathLesson[] }[] = [
+/** image - обкладинка тижня (сцена з Бюрошкою), phrase - німецька фраза «від руки» на картці. */
+export const CLUB_PATH_WEEKS: {
+  key: string;
+  image: string;
+  phrase: string;
+  lessons: ClubPathLesson[];
+}[] = [
   {
     key: 'week1',
+    image: '/images/club/app/week1.webp',
+    phrase: 'Ich heiße …',
     lessons: [
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 1.2 Wie heißt du?' },
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 1.3 Woher kommst du?' },
@@ -22,6 +30,8 @@ export const CLUB_PATH_WEEKS: { key: string; lessons: ClubPathLesson[] }[] = [
   },
   {
     key: 'week2',
+    image: '/images/club/app/week2.webp',
+    phrase: 'B wie Berta',
     lessons: [
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 1.4 A, B, C' },
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 2.7 Wie alt bist du?' },
@@ -29,6 +39,8 @@ export const CLUB_PATH_WEEKS: { key: string; lessons: ClubPathLesson[] }[] = [
   },
   {
     key: 'week3',
+    image: '/images/club/app/week3.webp',
+    phrase: 'Wie bitte?',
     lessons: [
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 4.3 Am Montag um neun?' },
       { courseId: CLUB_COURSE_A21_ID, label: 'A2.1 · 3.5 Дзвінок орендодавцю' },
@@ -36,6 +48,8 @@ export const CLUB_PATH_WEEKS: { key: string; lessons: ClubPathLesson[] }[] = [
   },
   {
     key: 'week4',
+    image: '/images/club/app/week4.webp',
+    phrase: 'Ich brauche einen Termin',
     lessons: [
       { courseId: CLUB_COURSE_A1_ID, label: 'A1 · 7.2 Beim Arzt' },
       { courseId: CLUB_COURSE_A21_ID, label: 'A2.1 · 6.3 Симптоми й запис на прийом' },

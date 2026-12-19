@@ -1137,6 +1137,21 @@
     "courseA21": "Курс A2.1 «Ich kann das!»",
     "privateLesson": "Записатися на індивідуальний урок",
     "bonusCall": "Шпаргалка «Дзвінок у Praxis»",
-    "bonusSpelling": "Шпаргалка «Диктую по буквах»"
+    "bonusSpelling": "Шпаргалка «Диктую по буквах»",
+    "libraryTitle": "Бібліотека клубу",
+    "nowWeek": "Зараз · тиждень {{number}}",
+    "progress": "{{done}} з {{total}} зроблено",
+    "openWeek": "Відкрити завдання",
+    "opensIn": "відкриється через {{days}} дн.",
+    "close": "Закрити",
+    "lessonsTitle": "Урок до завдання",
+    "tileMeetings": "Зустрічі",
+    "tileMeetingsHint": "Zoom щонеділі",
+    "tileBonuses": "Бонуси",
+    "tileBonusesHint": "шпаргалки PDF",
+    "tileCourses": "Курси",
+    "tileCoursesHint": "A1 і A2.1",
+    "tileLesson": "Урок 1 на 1",
+    "tileLessonHint": "з викладачем"
   }
 }

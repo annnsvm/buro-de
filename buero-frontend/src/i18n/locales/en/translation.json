@@ -1098,6 +1098,21 @@
     "courseA21": "A2.1 course \"Ich kann das!\"",
     "privateLesson": "Book a private lesson",
     "bonusCall": "Cheat sheet \"Calling a Praxis\"",
-    "bonusSpelling": "Cheat sheet \"Spelling things out\""
+    "bonusSpelling": "Cheat sheet \"Spelling things out\"",
+    "libraryTitle": "Club library",
+    "nowWeek": "Now · week {{number}}",
+    "progress": "{{done}} of {{total}} done",
+    "openWeek": "Open the task",
+    "opensIn": "opens in {{days}} d",
+    "close": "Close",
+    "lessonsTitle": "Lesson for this task",
+    "tileMeetings": "Meetings",
+    "tileMeetingsHint": "Zoom every Sunday",
+    "tileBonuses": "Bonuses",
+    "tileBonusesHint": "PDF cheat sheets",
+    "tileCourses": "Courses",
+    "tileCoursesHint": "A1 and A2.1",
+    "tileLesson": "1:1 lesson",
+    "tileLessonHint": "with a teacher"
   }
 }
