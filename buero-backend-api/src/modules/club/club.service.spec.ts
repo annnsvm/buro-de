@@ -156,6 +156,7 @@ function build(
     approveJoinRequest: jest.fn().mockResolvedValue(true),
     declineJoinRequest: jest.fn().mockResolvedValue(true),
     removeFromClub: jest.fn().mockResolvedValue(true),
+    unbanFromClub: jest.fn().mockResolvedValue(undefined),
     deleteMessage: jest.fn().mockResolvedValue(true),
     sendPhoto: jest.fn().mockResolvedValue({ message_id: 77 }),
     editCaption: jest.fn().mockResolvedValue(true),
@@ -366,6 +367,41 @@ describe("ClubService", () => {
         attributes: expect.objectContaining({ CLUB_ACTIVE: true, CLUB_UNTIL: "2027-04-05" }),
       }),
     );
+  });
+
+  it("treats a purchase after a refund as a new one and lets the person back in", async () => {
+    const refundedAt = new Date("2027-01-06T10:00:00Z");
+    const m = member({ telegramUserId: BigInt(42), paidUntil: refundedAt, removedAt: refundedAt });
+    const { service, members, mailer, telegram } = build({
+      members: [m],
+      payments: [
+        { id: "p2", memberId: "m1", orderReference: "club-again", plan: "month", amount: 12, status: "pending", founderPrice: true },
+      ],
+    });
+    const later = new Date("2027-01-07T10:00:00Z");
+
+    await service.markPaid("club-again", later);
+
+    expect(members[0].paidUntil?.toISOString()).toBe("2027-02-07T10:00:00.000Z");
+    expect(mailer.send.mock.calls[0][0].subject).not.toMatch(/продовж/i);
+    const texts = telegram.sendMessage.mock.calls.map((c: any[]) => c[1]).join("\n");
+    expect(texts).not.toContain("продовжено");
+    expect(telegram.unbanFromClub).toHaveBeenCalledWith(BigInt(42));
+    expect(telegram.createJoinRequestLink).toHaveBeenCalled();
+  });
+
+  it("only says renewed when access is still running", async () => {
+    const m = member({ telegramUserId: BigInt(42), paidUntil: new Date("2027-01-20T10:00:00Z") });
+    const { service, mailer, telegram } = build({
+      members: [m],
+      payments: [
+        { id: "p3", memberId: "m1", orderReference: "club-more", plan: "month", amount: 12, status: "pending", founderPrice: true },
+      ],
+    });
+    await service.markPaid("club-more", opening);
+    expect(mailer.send.mock.calls[0][0].subject).toMatch(/продовж/i);
+    expect(telegram.sendMessage.mock.calls[0][1]).toContain("продовжено");
+    expect(telegram.createJoinRequestLink).not.toHaveBeenCalled();
   });
 
   it("binds Telegram on /start and sends a join link", async () => {
