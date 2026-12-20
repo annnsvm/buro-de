@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -850,6 +851,39 @@ export class ClubService {
   }
 
   /** Захист щоденної перевірки: її запускає розклад ззовні з цим секретом. */
+  /**
+   * Закріп «Навігація» в закритому каналі з кнопкою «Мій кабінет». Кнопка під постом можлива,
+   * лише якщо пост надіслав бот, тому публікуємо звідси. З messageId оновлюємо вже надісланий
+   * пост (підпис і кнопку), без нього надсилаємо новий і закріплюємо без сповіщення.
+   */
+  async publishNavigation(messageId?: number): Promise<{ message_id: number | null }> {
+    const chatId = this.telegram.clubChatId();
+    const appLink = this.telegram.appStartLink();
+    if (!chatId || !appLink) {
+      throw new BadRequestException("TELEGRAM_CLUB_CHAT_ID or TELEGRAM_BOT_USERNAME is not set");
+    }
+    const siteUrl = this.mailer.getSiteUrl().replace(/\/$/, "");
+    const caption = CLUB_MESSAGES.navigation(siteUrl);
+    const buttons = [{ text: CLUB_MESSAGES.navigationButton, url: appLink }];
+
+    if (messageId) {
+      const edited = await this.telegram.editCaption(chatId, messageId, caption, buttons);
+      if (edited === null) throw new BadRequestException("Telegram did not update the post");
+      return { message_id: messageId };
+    }
+
+    const sent = await this.telegram.sendPhoto(
+      chatId,
+      `${siteUrl}/images/club/navigation.jpg`,
+      caption,
+      buttons,
+    );
+    const id = sent?.message_id ?? null;
+    if (!id) throw new BadRequestException("Telegram did not accept the post");
+    await this.telegram.pinMessage(chatId, id);
+    return { message_id: id };
+  }
+
   assertCronSecret(given: string | undefined): void {
     const expected = this.config.get<string>("CLUB_CRON_SECRET")?.trim();
     const ok =

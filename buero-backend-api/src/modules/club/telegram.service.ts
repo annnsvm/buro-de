@@ -163,6 +163,49 @@ export class TelegramService {
     });
   }
 
+  /** Фото з підписом і кнопками-посиланнями (підпис без розмітки, посилання Telegram робить сам). */
+  sendPhoto(
+    chatId: string,
+    photoUrl: string,
+    caption: string,
+    buttons: InlineButton[],
+  ): Promise<{ message_id?: number } | null> {
+    return this.call<{ message_id?: number }>("sendPhoto", {
+      chat_id: chatId,
+      photo: photoUrl,
+      caption,
+      reply_markup: { inline_keyboard: buttons.map((b) => [b]) },
+    });
+  }
+
+  editCaption(
+    chatId: string,
+    messageId: number,
+    caption: string,
+    buttons: InlineButton[],
+  ): Promise<unknown> {
+    return this.call("editMessageCaption", {
+      chat_id: chatId,
+      message_id: messageId,
+      caption,
+      reply_markup: { inline_keyboard: buttons.map((b) => [b]) },
+    });
+  }
+
+  pinMessage(chatId: string, messageId: number): Promise<unknown> {
+    return this.call("pinChatMessage", {
+      chat_id: chatId,
+      message_id: messageId,
+      disable_notification: true,
+    });
+  }
+
+  /** Посилання, що відкриває кабінет (Mini App бота) прямо в Telegram, навіть з каналу. */
+  appStartLink(): string | null {
+    const bot = this.botUsername();
+    return bot ? `https://t.me/${bot}?startapp` : null;
+  }
+
   deleteMessage(chatId: string | number, messageId: number): Promise<unknown> {
     return this.call("deleteMessage", { chat_id: chatId.toString(), message_id: messageId });
   }

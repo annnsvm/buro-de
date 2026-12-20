@@ -1,0 +1,41 @@
+# Закріп «Навігація» в закритому каналі Büro.de Klub з кнопкою «Мій кабінет».
+#
+# Запускати вручну: Actions -> Club navigation -> Run workflow.
+#   message_id порожній  бот надсилає новий пост (фото, підпис, кнопка) і закріплює його
+#   message_id заданий   бот оновлює підпис і кнопку вже надісланого ним поста
+#
+# Використовує ті самі секрети, що й Club daily (CLUB_CRON_URL, CLUB_CRON_SECRET).
+name: Club navigation
+
+on:
+  workflow_dispatch:
+    inputs:
+      message_id:
+        description: "Id поста бота, щоб оновити його (порожньо = новий пост)"
+        required: false
+        default: ""
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post or update the navigation
+        env:
+          CLUB_CRON_URL: ${{ secrets.CLUB_CRON_URL }}
+          CLUB_CRON_SECRET: ${{ secrets.CLUB_CRON_SECRET }}
+          MESSAGE_ID: ${{ inputs.message_id }}
+        run: |
+          if [ -z "$CLUB_CRON_URL" ] || [ -z "$CLUB_CRON_SECRET" ]; then
+            echo "CLUB_CRON_URL or CLUB_CRON_SECRET is not set"
+            exit 1
+          fi
+          URL="${CLUB_CRON_URL%/cron}/navigation"
+          BODY="{}"
+          if [ -n "$MESSAGE_ID" ]; then
+            if ! [[ "$MESSAGE_ID" =~ ^[0-9]+$ ]]; then echo "message_id must be a number"; exit 1; fi
+            BODY="{\"message_id\": $MESSAGE_ID}"
+          fi
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors \
+            --max-time 120 -X POST -H "x-cron-secret: $CLUB_CRON_SECRET" \
+            -H "content-type: application/json" -d "$BODY" "$URL"
+          echo

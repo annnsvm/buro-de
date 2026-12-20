@@ -157,6 +157,10 @@ function build(
     declineJoinRequest: jest.fn().mockResolvedValue(true),
     removeFromClub: jest.fn().mockResolvedValue(true),
     deleteMessage: jest.fn().mockResolvedValue(true),
+    sendPhoto: jest.fn().mockResolvedValue({ message_id: 77 }),
+    editCaption: jest.fn().mockResolvedValue(true),
+    pinMessage: jest.fn().mockResolvedValue(true),
+    appStartLink: () => "https://t.me/BuroDeKlubBot?startapp",
     verifyWebApp: jest.fn((data: string) =>
       data === "good" ? { id: 42, first_name: "Оля" } : null,
     ),
@@ -201,6 +205,30 @@ describe("ClubService", () => {
       ["-100500", 8],
       ["-100500", 9],
     ]);
+  });
+
+  it("posts the navigation with the cabinet button and pins it quietly", async () => {
+    const { service, telegram } = build();
+    await expect(service.publishNavigation()).resolves.toEqual({ message_id: 77 });
+    const [chatId, photo, caption, buttons] = telegram.sendPhoto.mock.calls[0];
+    expect(chatId).toBe("-100500");
+    expect(photo).toBe("https://www.buro-de.com/images/club/navigation.jpg");
+    expect(caption).toContain("Навігація по клубу");
+    expect(caption).not.toMatch(/[—·]/);
+    expect(buttons).toEqual([{ text: "Мій кабінет", url: "https://t.me/BuroDeKlubBot?startapp" }]);
+    expect(telegram.pinMessage).toHaveBeenCalledWith("-100500", 77);
+  });
+
+  it("updates an existing navigation post instead of sending a new one", async () => {
+    const { service, telegram } = build();
+    await service.publishNavigation(12);
+    expect(telegram.editCaption).toHaveBeenCalledWith(
+      "-100500",
+      12,
+      expect.stringContaining("Мій кабінет"),
+      [{ text: "Мій кабінет", url: "https://t.me/BuroDeKlubBot?startapp" }],
+    );
+    expect(telegram.sendPhoto).not.toHaveBeenCalled();
   });
 
   it("keeps ordinary messages and other chats untouched", async () => {
