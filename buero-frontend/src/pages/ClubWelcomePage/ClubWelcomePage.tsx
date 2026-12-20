@@ -129,7 +129,7 @@ const ClubWelcomePage: React.FC = () => {
   }
 
   return (
-    <Section className="bg-[var(--color-cod-gray-base)] pt-32 pb-24 text-white">
+    <Section className="bg-[var(--color-cod-gray-base)] pt-24 pb-24 text-white sm:pt-32">
       <Container className="flex max-w-[40rem] flex-col gap-5">{body}</Container>
       {state?.status === 'paid' && !unknown && !celebrationClosed ? (
         <WelcomeCelebration

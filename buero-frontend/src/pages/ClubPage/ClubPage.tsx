@@ -140,7 +140,7 @@ const ClubPage: React.FC = () => {
 
   return (
     <Section
-      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white lg:pb-6 ${offer?.sales_open ? 'lg:pt-20' : ''}`}
+      className={`bg-[var(--color-cod-gray-base)] pt-24 pb-20 text-white lg:pb-6 ${offer?.sales_open ? 'lg:pt-20' : 'lg:pt-32'}`}
     >
       <div
         ref={outerRef}
