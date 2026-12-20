@@ -30,6 +30,7 @@ const PaymentPolicyPage = lazy(() => import('../pages/PaymentPolicyPage/PaymentP
 const PublicOfferPage = lazy(() => import('../pages/PublicOfferPage/PublicOfferPage'));
 const ClubPage = lazy(() => import('../pages/ClubPage/ClubPage'));
 const ClubWelcomePage = lazy(() => import('../pages/ClubWelcomePage/ClubWelcomePage'));
+const ClubAppPage = lazy(() => import('../pages/ClubAppPage/ClubAppPage'));
 
 export const router = createBrowserRouter([
   {
@@ -45,6 +46,8 @@ export const router = createBrowserRouter([
     ),
     errorElement: <NotFoundPage />,
     children: [
+      /** Кабінет клубу відкривається всередині Telegram: без шапки й підвалу сайту. */
+      { path: ROUTES.CLUB_APP, element: <ClubAppPage /> },
       {
         path: ROUTES.HOME,
         element: <SharedLayout />,

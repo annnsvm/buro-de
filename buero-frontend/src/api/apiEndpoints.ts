@@ -149,6 +149,7 @@ export const API_ENDPOINTS = {
     offer: '/club/offer',
     checkout: '/club/checkout',
     status: '/club/checkout/status',
+    appMe: '/club/app/me',
   },
 } as const;
 
@@ -180,6 +181,7 @@ export const NO_REFRESH_ENDPOINTS = [
   API_ENDPOINTS.waitlist.join,
   API_ENDPOINTS.club.checkout,
   API_ENDPOINTS.club.status,
+  API_ENDPOINTS.club.appMe,
 ] as const;
 
 /** @deprecated The old name, kept so nothing that imports it breaks. */

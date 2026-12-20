@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 import { ROUTES } from '@/helpers/routes';
@@ -29,6 +29,7 @@ import {
 const CookieConsentBanner = () => {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     const sync = () => {
@@ -48,7 +49,8 @@ const CookieConsentBanner = () => {
     if (decision === 'granted') loadMetaPixel();
   }, []);
 
-  if (!asking) return null;
+  /** Кабінет клубу живе в Telegram: там пікселя немає, і банер лише закрив би екран. */
+  if (!asking || pathname.startsWith(ROUTES.CLUB_APP)) return null;
 
   return (
     <div

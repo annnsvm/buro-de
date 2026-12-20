@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  findLockedMaterialTitle,
   findLockedModuleIds,
   type ApiCourseWithTree,
 } from '@/pages/CoursePage/coursePageMappers';
@@ -103,5 +104,35 @@ describe('a response from before the flag existed', () => {
   it('cannot judge an empty module, so leaves it open', () => {
     const locked = findLockedModuleIds(course([mod('empty', undefined, 0)]));
     expect(locked.has('empty')).toBe(false);
+  });
+});
+
+/**
+ * A link from the club cabinet names one lesson. When it is behind the paywall the page
+ * says so, with the lesson's title, instead of quietly opening another lesson.
+ */
+describe('a lesson asked for by link', () => {
+  const withTitles = (modules: ReturnType<typeof mod>[]) =>
+    course(
+      modules.map((m) => ({
+        ...m,
+        materials: m.materials.map((mat) => ({ ...mat, title: `title of ${mat.id}` })),
+      })),
+    );
+
+  it('names a lesson in a locked module', () => {
+    const tree = withTitles([mod('open', false, 2, true), mod('paid', true, 2)]);
+    expect(findLockedMaterialTitle(tree, 'paid-m1')).toBe('title of paid-m1');
+  });
+
+  it('names a locked lesson inside an open module', () => {
+    const tree = withTitles([mod('trial', false, 2, false)]);
+    expect(findLockedMaterialTitle(tree, 'trial-m0')).toBe('title of trial-m0');
+  });
+
+  it('stays quiet for a lesson the student can open or one that does not exist', () => {
+    const tree = withTitles([mod('open', false, 2, true), mod('paid', true, 1)]);
+    expect(findLockedMaterialTitle(tree, 'open-m0')).toBeNull();
+    expect(findLockedMaterialTitle(tree, 'nope')).toBeNull();
   });
 });

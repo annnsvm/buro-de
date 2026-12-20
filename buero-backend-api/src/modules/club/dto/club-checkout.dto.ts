@@ -21,3 +21,11 @@ export class ClubCheckoutStatusDto {
   @MaxLength(100)
   order_reference!: string;
 }
+
+export class ClubAppDto {
+  @ApiProperty({ description: "Telegram.WebApp.initData as it is" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(4096)
+  init_data!: string;
+}

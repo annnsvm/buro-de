@@ -43,3 +43,9 @@ export const prefetchCourseWorkspace = (courseId: string): void => {
   void getCachedCourseTree(courseId);
   void getCachedCourseProgress(courseId);
 };
+
+/** Forget a course after access to it changed (a trial started, a purchase went through). */
+export const invalidateCourseWorkspace = (courseId: string): void => {
+  courseCache.delete(courseId);
+  progressCache.delete(courseId);
+};

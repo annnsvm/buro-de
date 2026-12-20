@@ -1,10 +1,57 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 /** Скільки чекати на Telegram. Webhook WayForPay не має стояти через чужий сервіс. */
 const TIMEOUT_MS = 8000;
 
 export type InlineButton = { text: string; url: string };
+
+export type WebAppUser = { id: number; first_name?: string; username?: string };
+
+/** Скільки живе підпис Mini App. Кабінет відкривають і через кілька днів, тож тиждень. */
+const WEB_APP_MAX_AGE_S = 7 * 24 * 60 * 60;
+
+/**
+ * Перевірити initData, яке Telegram дає Mini App.
+ *
+ * За документацією Telegram: ключ = HMAC-SHA256("WebAppData", токен бота), підпис =
+ * HMAC-SHA256(ключ, усі поля крім hash, відсортовані, «key=value» через \n). Так ми знаємо,
+ * що це справді той користувач Telegram, без логіна й пароля.
+ */
+export function verifyWebAppInitData(
+  initData: string,
+  botToken: string,
+  nowS = Math.floor(Date.now() / 1000),
+): WebAppUser | null {
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  if (!hash) return null;
+  params.delete("hash");
+
+  const checkString = [...params.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+  const secret = createHmac("sha256", "WebAppData").update(botToken).digest();
+  const expected = createHmac("sha256", secret).update(checkString).digest("hex");
+  if (
+    expected.length !== hash.length ||
+    !timingSafeEqual(Buffer.from(expected), Buffer.from(hash))
+  ) {
+    return null;
+  }
+
+  const authDate = Number(params.get("auth_date"));
+  if (!Number.isFinite(authDate) || nowS - authDate > WEB_APP_MAX_AGE_S) return null;
+
+  try {
+    const user = JSON.parse(params.get("user") ?? "null") as WebAppUser | null;
+    return user && typeof user.id === "number" ? user : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Тонка обгортка над Bot API.
@@ -34,6 +81,12 @@ export class TelegramService {
 
   private token(): string | null {
     return this.config.get<string>("TELEGRAM_BOT_TOKEN")?.trim() || null;
+  }
+
+  /** Перевірити initData з Mini App нашим токеном. Null - підпис чужий або застарів. */
+  verifyWebApp(initData: string): WebAppUser | null {
+    const token = this.token();
+    return token ? verifyWebAppInitData(initData, token) : null;
   }
 
   isConfigured(): boolean {
@@ -170,6 +223,16 @@ export class TelegramService {
       url,
       secret_token: secret,
       allowed_updates: ["message", "chat_join_request", "my_chat_member"],
+    });
+  }
+
+  /**
+   * Кнопка «Кабінет» у меню бота: відкриває особистий кабінет (Mini App) прямо в Telegram.
+   * Ставимо при старті, щоб не налаштовувати руками в BotFather.
+   */
+  setMenuButton(url: string): Promise<unknown> {
+    return this.call("setChatMenuButton", {
+      menu_button: { type: "web_app", text: "Кабінет", web_app: { url } },
     });
   }
 }

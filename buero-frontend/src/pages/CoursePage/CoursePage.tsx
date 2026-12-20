@@ -4,7 +4,14 @@ import type SimpleBarCore from 'simplebar-core';
 import { useSelector } from 'react-redux';
 import { NavLink, useParams, useSearchParams } from 'react-router-dom';
 
-import { getCachedCourseProgress, getCachedCourseTree } from '@/api/courseWorkspaceCache';
+import {
+  getCachedCourseProgress,
+  getCachedCourseTree,
+  invalidateCourseWorkspace,
+} from '@/api/courseWorkspaceCache';
+import CheckoutButton from '@/features/subscriptions/components/CheckoutButton';
+import { startCourseTrialRequest } from '@/features/courses-catalog/courseTrialFlow';
+import { invalidateMyLearningCourses } from '@/api/myLearningCourses';
 import { completeCourseMaterial, markLessonOpened } from '@/api/progressApi';
 import type { CourseModule } from '@/features/courses-catalog/CourseStructure';
 import {
@@ -40,6 +47,7 @@ import {
   parseDurationLabelToSeconds,
   mapApiAttachments,
   resolveSelectedMaterialId,
+  findLockedMaterialTitle,
 } from './coursePageMappers';
 import { courseProgress } from './courseProgress';
 
@@ -84,6 +92,14 @@ const CoursePage: React.FC = () => {
   /** Lessons past the free start of a module a trial opens only partly. */
   const [lockedMaterialIds, setLockedMaterialIds] = useState<ReadonlySet<string>>(() => new Set());
   const [courseStructureMobileOpen, setCourseStructureMobileOpen] = useState(false);
+  /** No enrolment and no trial yet: offer both instead of a dead end. */
+  const [noAccess, setNoAccess] = useState(false);
+  const [trialStarting, setTrialStarting] = useState(false);
+  const [trialFailed, setTrialFailed] = useState(false);
+  /** Bumped after a trial starts, so the course loads again with its new access. */
+  const [reloadKey, setReloadKey] = useState(0);
+  /** A lesson asked for by link (e.g. from the club cabinet) that is not open to this student. */
+  const [paywallLesson, setPaywallLesson] = useState<string | null>(null);
   const mainScrollRef = useRef<SimpleBarCore | null>(null);
   const currentUser = useSelector(selectCurrentUser);
   const userRole = useSelector(selectUserRole);
@@ -96,6 +112,7 @@ const CoursePage: React.FC = () => {
     const load = async () => {
       setLoadStatus('loading');
       setLoadError(null);
+      setNoAccess(false);
       setCourseOutline([]);
       setLockedModuleIds(new Set());
       setLockedMaterialIds(new Set());
@@ -113,6 +130,7 @@ const CoursePage: React.FC = () => {
          * rendering an empty player.
          */
         if ((data.modules?.length ?? 0) > 0 && !hasAnyUnlockedMaterial(data)) {
+          setNoAccess(true);
           setLoadError(t('coursePage.noAccess'));
           setLoadStatus('error');
           setCourse(null);
@@ -128,6 +146,8 @@ const CoursePage: React.FC = () => {
         setCourseOutline(mapApiModulesToCourseStructure(data.modules ?? []));
         setLockedModuleIds(findLockedModuleIds(data));
         setLockedMaterialIds(findLockedMaterialIds(data));
+        const requested = new URLSearchParams(window.location.search).get(LESSON_PARAM);
+        setPaywallLesson(requested ? findLockedMaterialTitle(data, requested) : null);
 
         setQuizResult(null);
         setCompletedMaterialIds(
@@ -141,6 +161,7 @@ const CoursePage: React.FC = () => {
             ? (err as { response?: { status?: number } }).response?.status
             : undefined;
         if (status === 403) {
+          setNoAccess(true);
           setLoadError(t('coursePage.noAccess'));
           setLoadStatus('error');
           setCourse(null);
@@ -165,7 +186,23 @@ const CoursePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [courseId, t]);
+  }, [courseId, t, reloadKey]);
+
+  const startTrialHere = useCallback(async () => {
+    if (!courseId) return;
+    setTrialStarting(true);
+    setTrialFailed(false);
+    try {
+      await startCourseTrialRequest(courseId);
+      invalidateCourseWorkspace(courseId);
+      invalidateMyLearningCourses();
+      setReloadKey((key) => key + 1);
+    } catch {
+      setTrialFailed(true);
+    } finally {
+      setTrialStarting(false);
+    }
+  }, [courseId]);
 
   const structureModules = useMemo(() => {
     if (courseOutline.length > 0) return courseOutline;
@@ -446,7 +483,36 @@ const CoursePage: React.FC = () => {
   if (loadStatus === 'error' || !course) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[var(--color-neutral-white)] px-4">
-        <p className="max-w-md text-center text-[var(--color-error)]">{loadError ?? t('coursePage.notFound')}</p>
+        {noAccess && courseId ? (
+          <div className="flex max-w-md flex-col items-center gap-4 text-center">
+            <h1 className="text-2xl font-semibold text-[var(--color-text-primary)]">
+              {t('coursePage.noAccessTitle')}
+            </h1>
+            <p className="text-[var(--color-neutral-dark)]">{t('coursePage.noAccessText')}</p>
+            <div className="flex w-full flex-col items-center gap-3 sm:flex-row sm:justify-center">
+              <CheckoutButton
+                courseId={courseId}
+                label={t('coursePage.buyFullCourse')}
+                className="w-full rounded-full bg-[var(--color-primary)] px-5 py-2.5 text-[1.0625rem] font-medium text-[var(--color-text-on-accent)] hover:bg-[var(--color-primary-hover)] sm:w-auto"
+              />
+              <button
+                type="button"
+                onClick={() => void startTrialHere()}
+                disabled={trialStarting}
+                className="w-full rounded-full border border-[var(--opacity-neutral-darkest-15)] px-5 py-2.5 text-[1.0625rem] text-[var(--color-text-primary)] hover:border-[var(--color-primary)] disabled:opacity-60 sm:w-auto"
+              >
+                {t('coursePage.tryFreeLessons')}
+              </button>
+            </div>
+            {trialFailed ? (
+              <p className="text-sm text-[var(--color-error)]">{t('coursePage.trialFailed')}</p>
+            ) : null}
+          </div>
+        ) : (
+          <p className="max-w-md text-center text-[var(--color-error)]">
+            {loadError ?? t('coursePage.notFound')}
+          </p>
+        )}
         <div className="flex flex-wrap items-center justify-center gap-4">
           <NavLink
             to={ROUTES.COURSES}
@@ -467,6 +533,43 @@ const CoursePage: React.FC = () => {
 
   return (
     <div className="flex h-[100vh] overflow-hidden bg-[var(--color-surface-section)]">
+      {paywallLesson !== null && courseId ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="locked-lesson-title"
+            className="w-full max-w-md rounded-3xl bg-[var(--color-neutral-white)] p-6 text-center shadow-2xl"
+          >
+            <h2
+              id="locked-lesson-title"
+              className="text-xl font-semibold text-[var(--color-text-primary)]"
+            >
+              {t('coursePage.lockedFromLinkTitle')}
+            </h2>
+            {paywallLesson ? (
+              <p className="mt-2 font-medium text-[var(--color-text-primary)]">«{paywallLesson}»</p>
+            ) : null}
+            <p className="mt-2 text-[var(--color-neutral-dark)]">
+              {t('coursePage.lockedFromLinkText')}
+            </p>
+            <div className="mt-5 flex flex-col gap-3">
+              <CheckoutButton
+                courseId={courseId}
+                label={t('coursePage.buyFullCourse')}
+                className="w-full rounded-full bg-[var(--color-primary)] px-5 py-2.5 text-[1.0625rem] font-medium text-[var(--color-text-on-accent)] hover:bg-[var(--color-primary-hover)]"
+              />
+              <button
+                type="button"
+                onClick={() => setPaywallLesson(null)}
+                className="w-full rounded-full border border-[var(--opacity-neutral-darkest-15)] px-5 py-2.5 text-[1.0625rem] text-[var(--color-text-primary)] hover:border-[var(--color-primary)]"
+              >
+                {t('coursePage.lockedFromLinkLater')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <CourseLearningSidebar
         modules={structureModules}
         onSelectLesson={handleSelectLesson}

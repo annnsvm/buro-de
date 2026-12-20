@@ -30,8 +30,13 @@ const PrivateGuard = ({ children }: PrivateGuardProps) => {
 
   useEffect(() => {
     if (isAuthenticated) return;
-    dispatch(openGlobalModal({ type: 'login', redirectTo: intended }));
-  }, [dispatch, isAuthenticated, intended]);
+    /**
+     * Club members arrive from Telegram, most of them without an account yet, so a link
+     * from the club opens sign-up first. The dialog still lets them switch to sign-in.
+     */
+    const fromClub = new URLSearchParams(location.search).get('from') === 'club';
+    dispatch(openGlobalModal({ type: fromClub ? 'signup' : 'login', redirectTo: intended }));
+  }, [dispatch, isAuthenticated, intended, location.search]);
 
   if (!isAuthenticated) {
     return <Navigate to={ROUTES.HOME} replace />;

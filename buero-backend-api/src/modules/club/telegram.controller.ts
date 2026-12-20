@@ -38,6 +38,8 @@ export class TelegramController implements OnApplicationBootstrap {
     if (!url || !secret || !this.telegram.isConfigured()) return;
     const ok = await this.telegram.setWebhook(url, secret);
     if (ok) this.logger.log("Telegram webhook is set");
+    const menu = await this.telegram.setMenuButton(this.club.appUrl());
+    if (menu) this.logger.log("Telegram menu button is set");
   }
 
   @Post("webhook")

@@ -18,6 +18,7 @@ export const ROUTES = Object.freeze({
   OFFER: '/offer',
   CLUB: '/club',
   CLUB_WELCOME: '/club/welcome',
+  CLUB_APP: '/club/app',
   NOT_FOUND: '/404',
 } as const);
 
