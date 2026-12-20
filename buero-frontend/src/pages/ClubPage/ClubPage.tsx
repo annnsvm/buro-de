@@ -164,7 +164,11 @@ const ClubPage: React.FC = () => {
               : undefined
           }
         >
-          <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-14">
+          <Container
+            className={`grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 ${
+              offer?.sales_open ? 'lg:items-end' : 'lg:items-center'
+            }`}
+          >
             <div className="flex flex-col gap-5">
               <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
                 {t('clubPage.kicker')}
