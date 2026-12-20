@@ -1059,7 +1059,9 @@
   },
   "emailSpamHint": {
     "title": "Can't see the email?",
-    "text": "Check Spam and Promotions."
+    "text": "The first email often hides in one of these folders",
+    "spam": "Spam",
+    "promo": "Promotions"
   },
   "clubApp": {
     "loading": "Opening your cabinet…",
