@@ -9,6 +9,7 @@ import {
   CLUB_COURSE_A21_ID,
   CLUB_MEETINGS_DAY_KEY,
   CLUB_PATH_WEEKS,
+  getClubLessonPath,
 } from '@/helpers/clubPath';
 
 /** Мінімум того, що нам треба від Telegram.WebApp. */
@@ -235,19 +236,28 @@ const ClubAppPage: React.FC = () => {
 
   const sheetTile = tiles.find((tile) => tile.key === sheet) ?? null;
 
-  const lessonButtons = (lessons: { courseId: string; label: string }[]) => (
+  /** badge - короткий значок курсу (A1), без крапок-роздільників у тексті. */
+  const lessonButtons = (
+    lessons: { key: string; badge?: string; title: string; url: string }[],
+  ) => (
     <div className="flex flex-col gap-2">
       {lessons.map((lesson) => (
         <button
-          key={lesson.label}
+          key={lesson.key}
           type="button"
-          onClick={() => open(getCoursePath(lesson.courseId))}
+          onClick={() => open(lesson.url)}
           className="flex items-center gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3 text-left text-sm font-semibold text-[var(--color-cod-gray-base)]"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f5ede8] text-[var(--color-accent-primary)]">
-            <GraduationCap size={16} aria-hidden />
-          </span>
-          <span className="flex-1">{lesson.label}</span>
+          {lesson.badge ? (
+            <span className="flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full bg-[#f5ede8] px-2 text-xs font-bold text-[var(--color-accent-primary)]">
+              {lesson.badge}
+            </span>
+          ) : (
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#f5ede8] text-[var(--color-accent-primary)]">
+              <GraduationCap size={16} aria-hidden />
+            </span>
+          )}
+          <span className="flex-1">{lesson.title}</span>
           <ArrowRight size={16} className="text-black/40" aria-hidden />
         </button>
       ))}
@@ -520,7 +530,14 @@ const ClubAppPage: React.FC = () => {
                 <p className="mt-5 mb-2 text-sm font-semibold text-black/55">
                   {t('clubApp.lessonsTitle')}
                 </p>
-                {lessonButtons(sheetWeek.lessons)}
+                {lessonButtons(
+                  sheetWeek.lessons.map((lesson) => ({
+                    key: lesson.materialId,
+                    badge: lesson.course,
+                    title: lesson.title,
+                    url: getClubLessonPath(lesson),
+                  })),
+                )}
                 <button
                   type="button"
                   onClick={() => toggleDone(sheetWeek.key)}
@@ -592,8 +609,16 @@ const ClubAppPage: React.FC = () => {
                 <p className="mt-2 text-base text-black/70">{t('clubApp.coursesHint')}</p>
                 <div className="mt-4">
                   {lessonButtons([
-                    { courseId: CLUB_COURSE_A1_ID, label: t('clubApp.courseA1') },
-                    { courseId: CLUB_COURSE_A21_ID, label: t('clubApp.courseA21') },
+                    {
+                      key: 'a1',
+                      title: t('clubApp.courseA1'),
+                      url: `${getCoursePath(CLUB_COURSE_A1_ID)}?from=club`,
+                    },
+                    {
+                      key: 'a21',
+                      title: t('clubApp.courseA21'),
+                      url: `${getCoursePath(CLUB_COURSE_A21_ID)}?from=club`,
+                    },
                   ])}
                 </div>
               </>

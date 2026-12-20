@@ -161,6 +161,28 @@ export const findLockedModuleIds = (course: ApiCourseWithTree): Set<string> => {
   return locked;
 };
 
+/**
+ * The title of a lesson that was asked for by link but sits behind the paywall, or null.
+ *
+ * Links from the club cabinet point at one lesson of the course. When that lesson is not
+ * open to the viewer, the page falls back to the first lesson it can show, and the student
+ * should be told why instead of silently landing somewhere else.
+ */
+export const findLockedMaterialTitle = (
+  course: ApiCourseWithTree,
+  materialId: string,
+): string | null => {
+  const lockedModules = findLockedModuleIds(course);
+  for (const mod of course.modules ?? []) {
+    for (const mat of mod.materials ?? []) {
+      if (mat.id !== materialId) continue;
+      if (lockedModules.has(mod.id) || mat.locked === true) return mat.title ?? '';
+      return null;
+    }
+  }
+  return null;
+};
+
 export const hasAnyUnlockedMaterial = (course: ApiCourseWithTree): boolean =>
   (course.modules ?? []).some((mod) => (mod.materials ?? []).some(isUnlocked));
 

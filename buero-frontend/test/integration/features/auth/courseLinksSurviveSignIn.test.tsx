@@ -95,6 +95,21 @@ describe('opening a course link from an email', () => {
     });
   });
 
+  /** Club members come from Telegram, mostly without an account: sign-up first. */
+  it('opens sign-up for a lesson link from the club', async () => {
+    const { store } = renderWithProviders(app, {
+      preloadedState: signedOut,
+      initialEntries: ['/courses/a1-grundkurs?lesson=m1&from=club'],
+    });
+
+    await waitFor(() => {
+      expect(store.getState().ui.globalModal).toMatchObject({
+        type: 'signup',
+        redirectTo: '/courses/a1-grundkurs?lesson=m1&from=club',
+      });
+    });
+  });
+
   it('shows the landing page underneath, not the guarded one', async () => {
     renderWithProviders(app, {
       preloadedState: signedOut,
