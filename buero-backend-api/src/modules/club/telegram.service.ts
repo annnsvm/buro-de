@@ -163,6 +163,10 @@ export class TelegramService {
     });
   }
 
+  sendVideoNote(chatId: string | number | bigint, fileId: string): Promise<unknown> {
+    return this.call("sendVideoNote", { chat_id: chatId.toString(), video_note: fileId });
+  }
+
   /** Фото з підписом і кнопками-посиланнями (підпис без розмітки, посилання Telegram робить сам). */
   sendPhoto(
     chatId: string,

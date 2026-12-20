@@ -92,6 +92,8 @@ export type TelegramUpdate = {
     chat: { id: number; type: string };
     from?: TelegramUser;
     text?: string;
+    /** Кружочок. Анна пересилає свій боту, щоб отримати його id для привітання. */
+    video_note?: { file_id: string };
     /** Службові повідомлення групи: хтось зайшов, вийшов, змінили назву, фото чи закріп. */
     new_chat_members?: TelegramUser[];
     left_chat_member?: TelegramUser;
@@ -586,6 +588,13 @@ export class ClubService {
   ): Promise<void> {
     if (await this.hideServiceMessage(message)) return;
     if (message.chat.type !== "private" || !message.from) return;
+    if (message.video_note?.file_id) {
+      await this.telegram.sendMessage(
+        message.from.id,
+        CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
+      );
+      return;
+    }
     const text = message.text?.trim() ?? "";
     if (!text.startsWith("/start")) return;
 
@@ -676,10 +685,22 @@ export class ClubService {
 
     if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
       await this.telegram.approveJoinRequest(userId);
+      await this.sendPersonalWelcome(userId);
       return;
     }
     await this.telegram.declineJoinRequest(userId);
     await this.telegram.sendMessage(userId, CLUB_MESSAGES.joinDeclined(this.clubUrl()));
+  }
+
+  /**
+   * Персональне привітання: щойно людину впустили в канал, бот шле їй в особисті кружочок
+   * Ані. У самому каналі його ніхто інший не бачить. Id кружочка лежить у змінній
+   * TELEGRAM_WELCOME_VIDEO_NOTE; поки її немає, просто нічого не шлемо.
+   */
+  private async sendPersonalWelcome(userId: bigint): Promise<void> {
+    const fileId = this.config.get<string>("TELEGRAM_WELCOME_VIDEO_NOTE")?.trim();
+    if (!fileId) return;
+    await this.telegram.sendVideoNote(userId, fileId);
   }
 
   /** Бота щойно додали в групу чи канал: назвати id, щоб його було звідки взяти для налаштувань. */

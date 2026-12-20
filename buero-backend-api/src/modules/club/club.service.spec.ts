@@ -160,6 +160,7 @@ function build(
     sendPhoto: jest.fn().mockResolvedValue({ message_id: 77 }),
     editCaption: jest.fn().mockResolvedValue(true),
     pinMessage: jest.fn().mockResolvedValue(true),
+    sendVideoNote: jest.fn().mockResolvedValue(true),
     appStartLink: () => "https://t.me/BuroDeKlubBot?startapp",
     verifyWebApp: jest.fn((data: string) =>
       data === "good" ? { id: 42, first_name: "Оля" } : null,
@@ -412,6 +413,32 @@ describe("ClubService", () => {
 
     expect(telegram.approveJoinRequest).toHaveBeenCalledWith(BigInt(42));
     expect(telegram.declineJoinRequest).toHaveBeenCalledWith(BigInt(99));
+  });
+
+  it("sends Anna's video note to a member right after letting them in", async () => {
+    const paid = member({ telegramUserId: BigInt(42), paidUntil: new Date("2027-04-05T10:00:00Z") });
+    const { service, telegram } = build({
+      members: [paid],
+      env: { TELEGRAM_WELCOME_VIDEO_NOTE: "note-file-id" },
+    });
+    await service.handleTelegramUpdate(
+      { chat_join_request: { chat: { id: -100500 }, from: { id: 42 } } },
+      opening,
+    );
+    expect(telegram.sendVideoNote).toHaveBeenCalledWith(BigInt(42), "note-file-id");
+  });
+
+  it("answers a forwarded video note with its id", async () => {
+    const { service, telegram } = build();
+    await service.handleTelegramUpdate({
+      message: {
+        chat: { id: 5, type: "private" },
+        from: { id: 5 },
+        video_note: { file_id: "abc123" },
+      },
+    });
+    expect(telegram.sendMessage).toHaveBeenCalledWith(5, expect.stringContaining("abc123"));
+    expect(telegram.sendVideoNote).not.toHaveBeenCalled();
   });
 
   it("reminds, removes and invites back, each step once", async () => {

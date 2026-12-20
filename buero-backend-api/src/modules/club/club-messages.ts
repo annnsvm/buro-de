@@ -32,6 +32,10 @@ export const CLUB_MESSAGES = {
 
   navigationButton: "Мій кабінет",
 
+  /** Відповідь на пересланий боту кружочок: його id для персонального привітання. */
+  videoNoteId: (fileId: string) =>
+    `Кружочок отримав) Щоб бот надсилав його кожному новому учаснику, встав цей рядок у TELEGRAM_WELCOME_VIDEO_NOTE на Render:\n\n${fileId}`,
+
   startWithoutCode: (clubUrl: string) =>
     `Привіт! Це бот Büro.de Klub)\n\nЩоб зайти в клуб, оплати участь на сайті, і бот одразу дасть тобі посилання в закритий канал:\n${clubUrl}`,
 
