@@ -536,16 +536,17 @@ export class ClubService {
       if (payment.member.telegramUserId) {
         await this.telegram.removeFromClub(payment.member.telegramUserId);
       }
+      /** Повернули все: місце засновника (і Zoom-подарунок) звільняється для інших. */
       await this.prisma.clubMember.update({
         where: { id: payment.memberId },
-        data: { removedAt: now },
+        data: { removedAt: now, founder: false },
       });
     }
     await this.syncBrevo(payment.member.email, {
       active,
       paidUntil,
       plan: payment.plan as ClubPlan,
-      founder: payment.member.founder,
+      founder: active ? payment.member.founder : false,
     });
   }
 
@@ -627,11 +628,17 @@ export class ClubService {
     }
 
     if (member.telegramUserId && member.telegramUserId !== userId) {
-      await this.telegram.sendMessage(userId, CLUB_MESSAGES.codeTakenByAnother());
-      return;
-    }
-
-    if (!member.telegramUserId) {
+      /**
+       * Посилання з листа відкрили з іншого Telegram. Посилання знає лише той, хто платив,
+       * тож переносимо доступ на цей акаунт, а старий прибираємо з каналу: одночасно
+       * впускаємо лише один Telegram на одну оплату.
+       */
+      const moved = await this.moveMemberTelegram(member.id, member.telegramUserId, userId, message.from.username ?? null, now);
+      if (!moved) {
+        await this.telegram.sendMessage(userId, CLUB_MESSAGES.codeTakenByAnother());
+        return;
+      }
+    } else if (!member.telegramUserId) {
       try {
         await this.prisma.clubMember.update({
           where: { id: member.id },
@@ -651,6 +658,35 @@ export class ClubService {
     }
 
     await this.greetMember(member, userId, now);
+  }
+
+  /**
+   * Перенести оплату на інший Telegram. Якщо цей Telegram уже прив'язаний до іншої пошти
+   * без активного доступу (стара оплата, повернення), звільняємо його. Якщо там теж
+   * активний доступ, нічого не чіпаємо: дві оплати мовчки не зливаємо.
+   */
+  private async moveMemberTelegram(
+    memberId: string,
+    previousUserId: bigint,
+    userId: bigint,
+    username: string | null,
+    now: Date,
+  ): Promise<boolean> {
+    const holder = await this.prisma.clubMember.findUnique({ where: { telegramUserId: userId } });
+    if (holder && holder.id !== memberId) {
+      if (holder.paidUntil && holder.paidUntil.getTime() > now.getTime()) return false;
+      await this.prisma.clubMember.update({
+        where: { id: holder.id },
+        data: { telegramUserId: null, telegramUsername: null },
+      });
+    }
+    await this.prisma.clubMember.update({
+      where: { id: memberId },
+      data: { telegramUserId: userId, telegramUsername: username },
+    });
+    await this.telegram.removeFromClub(previousUserId);
+    this.logger.log(`Club member ${memberId} moved to another Telegram account`);
+    return true;
   }
 
   private async greetMember(

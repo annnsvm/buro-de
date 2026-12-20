@@ -133,7 +133,7 @@ function build(
       }),
     },
   };
-  prisma.$transaction = jest.fn(async (fn: any) => fn(prisma));
+  prisma.$transaction = jest.fn(async (fn: any) => (Array.isArray(fn) ? Promise.all(fn) : fn(prisma)));
 
   const config = {
     get: jest.fn((key: string) =>
@@ -404,6 +404,53 @@ describe("ClubService", () => {
     expect(telegram.createJoinRequestLink).not.toHaveBeenCalled();
   });
 
+  it("moves a paid access to the Telegram that opened the email link and frees the old record", async () => {
+    const paid = member({ id: "new", email: "new@x", joinCode: "fresh", telegramUserId: BigInt(7), paidUntil: new Date("2027-02-05T10:00:00Z") });
+    const refunded = member({ id: "old", email: "old@x", joinCode: "old", telegramUserId: BigInt(42), paidUntil: new Date("2027-01-04T10:00:00Z"), removedAt: new Date("2027-01-04T10:00:00Z") });
+    const { service, members, telegram } = build({ members: [paid, refunded] });
+
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 42, type: "private" }, from: { id: 42 }, text: "/start fresh" } },
+      opening,
+    );
+
+    expect(members.find((m) => m.id === "new")?.telegramUserId).toBe(BigInt(42));
+    expect(members.find((m) => m.id === "old")?.telegramUserId).toBeNull();
+    expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(7));
+    expect(telegram.createJoinRequestLink).toHaveBeenCalled();
+
+    await service.handleTelegramUpdate(
+      { chat_join_request: { chat: { id: -100500 }, from: { id: 42 } } } as any,
+      opening,
+    );
+    expect(telegram.approveJoinRequest).toHaveBeenCalledWith(BigInt(42));
+  });
+
+  it("does not merge two active accesses on one Telegram", async () => {
+    const a = member({ id: "a", email: "a@x", joinCode: "ca", telegramUserId: BigInt(7), paidUntil: new Date("2027-02-05T10:00:00Z") });
+    const b = member({ id: "b", email: "b@x", joinCode: "cb", telegramUserId: BigInt(42), paidUntil: new Date("2027-02-05T10:00:00Z") });
+    const { service, members, telegram } = build({ members: [a, b] });
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 42, type: "private" }, from: { id: 42 }, text: "/start ca" } },
+      opening,
+    );
+    expect(members[0].telegramUserId).toBe(BigInt(7));
+    expect(telegram.sendMessage.mock.calls[0][1]).toContain("іншого Telegram");
+  });
+
+  it("frees the founder seat when everything is refunded", async () => {
+    const m = member({ telegramUserId: BigInt(42), founder: true, paidUntil: new Date("2027-02-05T10:00:00Z") });
+    const { service, members } = build({
+      members: [m],
+      payments: [
+        { id: "p1", memberId: "m1", orderReference: "club-r", plan: "month", amount: 12, status: "paid", founderPrice: true, periodStart: opening, periodEnd: new Date("2027-02-05T10:00:00Z") },
+      ],
+    });
+    await service.markRefunded("club-r", opening);
+    expect(members[0].founder).toBe(false);
+    expect((await service.getOffer(opening)).founder_gift_left).toBe(30);
+  });
+
   it("binds Telegram on /start and sends a join link", async () => {
     const m = member({ paidUntil: new Date("2027-04-05T10:00:00Z") });
     const { service, members, telegram } = build({ members: [m] });
@@ -421,7 +468,7 @@ describe("ClubService", () => {
     );
   });
 
-  it("does not let a second account take someone else's code", async () => {
+  it("lets only one Telegram use a payment: the newest one takes it, the old one leaves the channel", async () => {
     const m = member({ telegramUserId: BigInt(7), paidUntil: new Date("2027-04-05T10:00:00Z") });
     const { service, members, telegram } = build({ members: [m] });
 
@@ -430,8 +477,8 @@ describe("ClubService", () => {
       opening,
     );
 
-    expect(members[0].telegramUserId).toBe(BigInt(7));
-    expect(telegram.createJoinRequestLink).not.toHaveBeenCalled();
+    expect(members[0].telegramUserId).toBe(BigInt(9));
+    expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(7));
   });
 
   it("approves a join request only from a paid member", async () => {
