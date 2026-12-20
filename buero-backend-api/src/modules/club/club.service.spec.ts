@@ -156,6 +156,7 @@ function build(
     approveJoinRequest: jest.fn().mockResolvedValue(true),
     declineJoinRequest: jest.fn().mockResolvedValue(true),
     removeFromClub: jest.fn().mockResolvedValue(true),
+    deleteMessage: jest.fn().mockResolvedValue(true),
     verifyWebApp: jest.fn((data: string) =>
       data === "good" ? { id: 42, first_name: "Оля" } : null,
     ),
@@ -182,6 +183,40 @@ function build(
 
 describe("ClubService", () => {
   const opening = new Date("2027-01-05T10:00:00Z");
+
+  it("hides join, leave and rename notices in the club group", async () => {
+    const { service, telegram } = build();
+    const chat = { id: -100500, type: "supergroup" };
+    await service.handleTelegramUpdate({
+      message: { message_id: 7, chat, new_chat_members: [{ id: 5, first_name: "Оля" }] },
+    });
+    await service.handleTelegramUpdate({
+      message: { message_id: 8, chat, left_chat_member: { id: 5 } },
+    });
+    await service.handleTelegramUpdate({
+      message: { message_id: 9, chat, new_chat_title: "Büro.de Klub учасники" },
+    });
+    expect(telegram.deleteMessage.mock.calls).toEqual([
+      ["-100500", 7],
+      ["-100500", 8],
+      ["-100500", 9],
+    ]);
+  });
+
+  it("keeps ordinary messages and other chats untouched", async () => {
+    const { service, telegram } = build();
+    await service.handleTelegramUpdate({
+      message: { message_id: 3, chat: { id: -100500, type: "supergroup" }, text: "Hallo!" },
+    });
+    await service.handleTelegramUpdate({
+      message: {
+        message_id: 4,
+        chat: { id: -999, type: "supergroup" },
+        new_chat_members: [{ id: 5 }],
+      },
+    });
+    expect(telegram.deleteMessage).not.toHaveBeenCalled();
+  });
 
   it("does not sell before the opening", async () => {
     const { service } = build();

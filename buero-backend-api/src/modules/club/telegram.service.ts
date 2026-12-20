@@ -163,6 +163,10 @@ export class TelegramService {
     });
   }
 
+  deleteMessage(chatId: string | number, messageId: number): Promise<unknown> {
+    return this.call("deleteMessage", { chat_id: chatId.toString(), message_id: messageId });
+  }
+
   /**
    * Посилання в групу із заявкою на вступ.
    *

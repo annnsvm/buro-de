@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check } from 'lucide-react';
+import { Check, Gift } from 'lucide-react';
 import { Container, Section } from '@/components/layout';
 import { Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
@@ -82,12 +82,13 @@ const ClubPage: React.FC = () => {
   const showForm = Boolean(offer && (offer.sales_open || (closed && renewing)));
   const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
   const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
+  const giftLeft = offer?.founder && !closed ? (offer.founder_gift_left ?? 0) : 0;
 
   return (
     <Section
-      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white ${offer?.sales_open ? 'lg:pt-48' : ''}`}
+      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white ${offer?.sales_open ? 'lg:pt-36' : ''}`}
     >
-      <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-start lg:gap-14">
+      <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-14">
         <div className="flex flex-col gap-5">
           <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
             {t('clubPage.kicker')}
@@ -113,6 +114,23 @@ const ClubPage: React.FC = () => {
                 <span>{t(`clubPage.${key}`)}</span>
               </li>
             ))}
+            {giftLeft > 0 ? (
+              <li className="mt-1 flex items-start gap-3 rounded-2xl border border-[#f6c36b]/35 bg-[#f6c36b]/10 px-4 py-3 text-[1rem] leading-[1.45] text-white/90">
+                <Gift
+                  size={20}
+                  strokeWidth={2.2}
+                  className="mt-0.5 shrink-0 text-[#f6c36b]"
+                  aria-hidden
+                />
+                <span className="flex flex-col gap-1">
+                  <span className="font-semibold text-[#f6c36b]">{t('clubPage.giftTitle')}</span>
+                  <span>{t('clubPage.giftText')}</span>
+                  <span className="mt-1 w-fit rounded-full bg-[#f6c36b] px-2.5 py-0.5 text-xs font-bold text-[var(--color-cod-gray-base)]">
+                    {t('clubPage.giftLeft', { count: giftLeft })}
+                  </span>
+                </span>
+              </li>
+            ) : null}
           </ul>
           <p className="max-w-[38rem] text-[0.95rem] leading-[1.5] text-white/65">
             {t('clubPage.forWhom')} {t('clubPage.how')}
@@ -120,7 +138,7 @@ const ClubPage: React.FC = () => {
         </div>
 
         <div
-          className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 ${
+          className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:p-7 ${
             offer?.sales_open ? 'lg:mt-0' : ''
           }`}
         >
@@ -204,75 +222,68 @@ const ClubPage: React.FC = () => {
           ) : null}
 
           {offer && showForm ? (
-            <form className="flex flex-col gap-4" onSubmit={pay}>
-              {closed ? (
-                <p className="text-sm text-white/75">{t('clubPage.renewNote')}</p>
-              ) : null}
+            <form className="flex flex-col gap-3" onSubmit={pay}>
+              {closed ? <p className="text-sm text-white/75">{t('clubPage.renewNote')}</p> : null}
               {!closed && offer.founder ? (
-                <p className="text-sm text-[var(--color-accent-primary)]">
+                <p className="text-sm leading-snug text-[var(--color-accent-primary)]">
                   {t('clubPage.founderUntil', {
                     date: formatBerlinDate(offer.founder_deadline, locale),
                   })}
-                </p>
-              ) : null}
-              {!closed && offer.founder && (offer.founder_gift_left ?? 0) > 0 ? (
-                <p className="rounded-2xl bg-[var(--color-accent-primary)]/15 px-4 py-3 text-sm leading-snug text-white/90">
-                  {t('clubPage.founderGift', { count: offer.founder_gift_left })}
                 </p>
               ) : null}
 
               {plans.map((key) => (
                 <label
                   key={key}
-                  className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-4 transition-colors ${
+                  className={`flex cursor-pointer items-start gap-3 rounded-2xl border px-4 py-3 transition-colors ${
                     plan === key
                       ? 'border-[var(--color-accent-primary)] bg-white/[0.08]'
                       : 'border-white/20'
                   }`}
                 >
-                  <span className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="plan"
-                      value={key}
-                      checked={plan === key}
-                      onChange={() => setPlan(key)}
-                      className="accent-[var(--color-accent-primary)]"
-                    />
-                    <span className="flex flex-col">
+                  <input
+                    type="radio"
+                    name="plan"
+                    value={key}
+                    checked={plan === key}
+                    onChange={() => setPlan(key)}
+                    className="mt-2 accent-[var(--color-accent-primary)]"
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex items-baseline justify-between gap-3">
                       <span className="font-semibold">{t(`clubPage.plan_${key}`)}</span>
-                      {key === 'quarter' ? (
-                        <span className="text-sm text-white/60">{t('clubPage.quarterHint')}</span>
-                      ) : null}
-                      {key === 'half' ? (
-                        <span className="text-sm text-[var(--color-accent-primary)]">
-                          {t('clubPage.halfHint')}
+                      <span className="flex items-baseline gap-2 whitespace-nowrap">
+                        {offer.founder && typeof offer.regular_prices[key] === 'number' ? (
+                          <s className="text-sm text-white/45">
+                            {formatEur(offer.regular_prices[key], locale)}
+                          </s>
+                        ) : null}
+                        <span className="font-[family-name:var(--font-heading)] text-2xl font-bold">
+                          {formatEur(priceOf(key), locale)}
                         </span>
-                      ) : null}
+                      </span>
                     </span>
-                  </span>
-                  <span className="flex flex-col items-end">
-                    <span className="font-[family-name:var(--font-heading)] text-2xl font-bold">
-                      {formatEur(priceOf(key), locale)}
-                    </span>
-                    {offer.founder && typeof offer.regular_prices[key] === 'number' ? (
-                      <s className="text-sm text-white/50">
-                        {formatEur(offer.regular_prices[key], locale)}
-                      </s>
+                    {key === 'quarter' ? (
+                      <span className="text-sm text-white/60">{t('clubPage.quarterHint')}</span>
+                    ) : null}
+                    {key === 'half' ? (
+                      <span className="text-sm text-[var(--color-accent-primary)]">
+                        {t('clubPage.halfHint')}
+                      </span>
                     ) : null}
                   </span>
                 </label>
               ))}
 
-              <label className="flex flex-col gap-2 text-sm text-white/80">
-                {t('clubPage.emailLabel')}
+              <label className="mt-1 flex flex-col text-sm">
+                <span className="sr-only">{t('clubPage.emailLabel')}</span>
                 <input
                   type="email"
                   required
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={t('waitlist.emailPlaceholder')}
+                  placeholder={t('clubPage.emailLabel')}
                   className="rounded-full border border-white/25 bg-white/[0.06] px-5 py-3 text-base text-white placeholder:text-white/40 focus:border-[var(--color-accent-primary)] focus:outline-none"
                 />
               </label>
