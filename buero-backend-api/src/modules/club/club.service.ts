@@ -911,10 +911,9 @@ export class ClubService {
       caption,
       buttons,
     );
-    const id = sent?.message_id ?? null;
-    if (!id) throw new BadRequestException("Telegram did not accept the post");
-    await this.telegram.pinMessage(chatId, id);
-    return { message_id: id };
+    if ("error" in sent) throw new BadRequestException(`Telegram did not accept the post: ${sent.error}`);
+    await this.telegram.pinMessage(chatId, sent.message_id);
+    return { message_id: sent.message_id };
   }
 
   assertCronSecret(given: string | undefined): void {
