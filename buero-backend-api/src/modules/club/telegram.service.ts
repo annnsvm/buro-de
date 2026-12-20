@@ -167,19 +167,42 @@ export class TelegramService {
     return this.call("sendVideoNote", { chat_id: chatId.toString(), video_note: fileId });
   }
 
-  /** Фото з підписом і кнопками-посиланнями (підпис без розмітки, посилання Telegram робить сам). */
-  sendPhoto(
+  /**
+   * Фото з підписом і кнопками-посиланнями (підпис без розмітки, посилання Telegram робить сам).
+   * Картинку завантажуємо самі й передаємо файлом: за посиланням Telegram не завжди її бере
+   * (наприклад, якщо сайт робить переадресацію). Повертає id поста або текст помилки Telegram.
+   */
+  async sendPhoto(
     chatId: string,
     photoUrl: string,
     caption: string,
     buttons: InlineButton[],
-  ): Promise<{ message_id?: number } | null> {
-    return this.call<{ message_id?: number }>("sendPhoto", {
-      chat_id: chatId,
-      photo: photoUrl,
-      caption,
-      reply_markup: { inline_keyboard: buttons.map((b) => [b]) },
-    });
+  ): Promise<{ message_id: number } | { error: string }> {
+    const token = this.token();
+    if (!token) return { error: "TELEGRAM_BOT_TOKEN is not set" };
+    try {
+      const image = await fetch(photoUrl, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (!image.ok) return { error: `photo ${photoUrl} -> ${image.status}` };
+      const form = new FormData();
+      form.append("chat_id", chatId);
+      form.append("caption", caption);
+      form.append("reply_markup", JSON.stringify({ inline_keyboard: buttons.map((b) => [b]) }));
+      form.append("photo", new Blob([await image.arrayBuffer()], { type: "image/jpeg" }), "navigation.jpg");
+      const response = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(TIMEOUT_MS * 2),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        result?: { message_id?: number };
+        description?: string;
+      } | null;
+      if (data?.ok && data.result?.message_id) return { message_id: data.result.message_id };
+      return { error: `Telegram sendPhoto -> ${response.status} ${data?.description ?? ""}`.trim() };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   editCaption(

@@ -35,7 +35,7 @@ jobs:
             if ! [[ "$MESSAGE_ID" =~ ^[0-9]+$ ]]; then echo "message_id must be a number"; exit 1; fi
             BODY="{\"message_id\": $MESSAGE_ID}"
           fi
-          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors \
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 30 \
             --max-time 120 -X POST -H "x-cron-secret: $CLUB_CRON_SECRET" \
             -H "content-type: application/json" -d "$BODY" "$URL"
           echo
