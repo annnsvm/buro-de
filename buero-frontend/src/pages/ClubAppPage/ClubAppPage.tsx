@@ -292,9 +292,7 @@ const ClubAppPage: React.FC = () => {
             height={474}
             className="pointer-events-none absolute -right-3 -bottom-6 h-32 w-32 object-contain opacity-95"
           />
-          <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
-            Büro.de Klub
-          </p>
+          <p className="text-sm font-semibold text-[var(--color-accent-primary)]">Büro.de Klub</p>
           <h1 className="mt-2 pr-24 text-2xl leading-tight font-bold">
             {profile.first_name
               ? t('clubApp.hello', { name: profile.first_name })
@@ -363,7 +361,7 @@ const ClubAppPage: React.FC = () => {
                 height={540}
                 className="h-full w-full object-cover"
               />
-              <span className="absolute top-3 left-3 rounded-full bg-[var(--color-cod-gray-base)] px-3 py-1 text-[11px] font-bold tracking-[0.08em] text-white uppercase">
+              <span className="absolute top-3 left-3 rounded-full bg-[var(--color-cod-gray-base)] px-3 py-1 text-xs font-semibold text-white">
                 {t('clubApp.nowWeek', { number: currentWeek })}
               </span>
               <span className="absolute right-3 bottom-2 -rotate-3 rounded-lg bg-white/90 px-2.5 py-0.5 font-[family-name:var(--font-hand)] text-2xl text-[var(--color-accent-primary)]">
@@ -435,7 +433,7 @@ const ClubAppPage: React.FC = () => {
                       ) : null}
                     </div>
                     <div className="px-3 py-2.5">
-                      <p className="text-[11px] font-semibold text-black/45 uppercase">
+                      <p className="text-[11px] font-semibold text-black/45">
                         {t('clubApp.week', { number })}
                       </p>
                       <p className="text-sm leading-snug font-semibold">
@@ -522,7 +520,7 @@ const ClubAppPage: React.FC = () => {
                   height={540}
                   className="aspect-video w-full rounded-2xl object-cover"
                 />
-                <p className="mt-4 text-xs font-bold tracking-[0.1em] text-[var(--color-accent-primary)] uppercase">
+                <p className="mt-4 text-sm font-semibold text-[var(--color-accent-primary)]">
                   {t('clubApp.week', { number: sheetWeekIndex + 1 })}
                 </p>
                 <h3 className="mt-1 text-2xl font-bold">{t(`clubApp.${sheetWeek.key}.title`)}</h3>

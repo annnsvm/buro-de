@@ -63,7 +63,7 @@ const WelcomeCelebration: React.FC<Props> = ({ paidUntil, joinUrl, onClose }) =>
           <X size={20} />
         </button>
 
-        <p className="text-center text-sm font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
+        <p className="text-center text-base font-semibold text-[var(--color-accent-primary)]">
           Büro.de Klub
         </p>
         <h2

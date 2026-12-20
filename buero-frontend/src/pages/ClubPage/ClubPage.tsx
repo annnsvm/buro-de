@@ -166,7 +166,7 @@ const ClubPage: React.FC = () => {
         >
           <Container className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-14">
             <div className="flex flex-col gap-5">
-              <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
+              <p className="text-sm font-semibold text-[var(--color-accent-primary)]">
                 {t('clubPage.kicker')}
               </p>
               <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
@@ -217,8 +217,13 @@ const ClubPage: React.FC = () => {
                       <span className="absolute -top-[13px] -right-3 h-6 w-6 rounded-full bg-[var(--color-cod-gray-base)] sm:top-auto sm:right-auto sm:-bottom-3 sm:-left-[13px]" />
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-3.5 sm:px-5">
-                      <span className="flex items-center gap-1.5 text-[0.7rem] font-bold tracking-[0.12em] text-[var(--color-accent-primary)] uppercase">
-                        <Gift size={14} strokeWidth={2.4} aria-hidden />
+                      <span className="flex items-start gap-1.5 text-sm font-semibold text-[var(--color-accent-primary)]">
+                        <Gift
+                          size={15}
+                          strokeWidth={2.2}
+                          className="mt-[3px] shrink-0"
+                          aria-hidden
+                        />
                         {t('clubPage.giftTitle')}
                       </span>
                       <span className="font-[family-name:var(--font-heading)] text-[1.08rem] leading-snug font-semibold text-white">
