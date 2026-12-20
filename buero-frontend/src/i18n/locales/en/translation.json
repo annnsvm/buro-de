@@ -1031,13 +1031,11 @@
     "renewNote": "You can renew between openings too. If you are a founding member, your price stays yours: the payment page shows the exact amount.",
     "renew": "Renew",
     "closedError": "The club is closed. Only members can renew: check that this is the email you paid with.",
-    "giftTitle": "A gift for the first 30 founding members",
     "giftLeft": "{{count}} of 30 places left",
-    "giftHeadline": "15 minutes on Zoom with Anna or Misha",
-    "giftSub": "We check your level and tell you which lessons to start with",
+    "giftHeadline": "First 30 founding members: 15 minutes on Zoom with Anna or Misha",
     "giftGoneStamp": "All taken",
-    "giftGoneHeadline": "Oops, too late😅 All 30 places are taken",
-    "giftGoneSub": "The founder price still applies, and you will see us on Zoom at the weekly club meetings"
+    "giftGoneHeadline": "Oops, too late😅 All 30 Zoom places are taken",
+    "giftGoneSub": "The founder price still applies"
   },
   "clubWelcome": {
     "checking": "Checking your payment…",
