@@ -53,7 +53,10 @@ export class WebhookController {
       // Тіла може не бути взагалі - тоді покладаємось на query-параметри.
     }
 
-    orderReference ??= this.firstQueryValue(req, "orderReference");
+    /** Адреса повернення клубу сама несе номер оплати: він надійніший за тіло запиту. */
+    const queryReference = this.firstQueryValue(req, "orderReference");
+    if (queryReference?.startsWith("club-")) orderReference = queryReference;
+    orderReference ??= queryReference;
     status ??= this.firstQueryValue(req, "transactionStatus");
 
     const baseUrl =
