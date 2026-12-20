@@ -1032,8 +1032,9 @@
     "renew": "Renew",
     "closedError": "The club is closed. Only members can renew: check that this is the email you paid with.",
     "giftTitle": "A gift for the first 30 founding members",
-    "giftText": "15 minutes on Zoom with Anna or Misha: we check your level and tell you which lessons to start with",
-    "giftLeft": "Places left: {{count}}"
+    "giftLeft": "{{count}} of 30 places left",
+    "giftHeadline": "15 minutes on Zoom with Anna or Misha",
+    "giftSub": "We check your level and tell you which lessons to start with"
   },
   "clubWelcome": {
     "checking": "Checking your payment…",

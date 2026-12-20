@@ -18,6 +18,9 @@ const ITEM_KEYS = ['item1', 'item2', 'item3', 'item4'] as const;
 /** Порядок тарифів: головний - 3 місяці, поруч пів року з подарунком, місяць останнім. */
 const PLAN_ORDER: ClubPlan[] = ['quarter', 'half', 'month'];
 
+/** Скільки засновників отримують 15 хвилин у Zoom. */
+const FOUNDER_GIFT_TOTAL = 30;
+
 /** Найменший масштаб: далі текст стає задрібним, і краще вже прокрутити. */
 const MIN_FIT_SCALE = 0.58;
 const FIT_BOTTOM_GAP = 24;
@@ -132,7 +135,7 @@ const ClubPage: React.FC = () => {
 
   return (
     <Section
-      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white lg:pb-6 ${offer?.sales_open ? 'lg:pt-36 [@media(min-width:1024px)_and_(max-height:760px)]:pt-24' : ''}`}
+      className={`bg-[var(--color-cod-gray-base)] pt-32 pb-20 text-white lg:pb-6 ${offer?.sales_open ? 'lg:pt-20' : ''}`}
     >
       <div
         ref={outerRef}
@@ -183,22 +186,51 @@ const ClubPage: React.FC = () => {
                   </li>
                 ))}
                 {giftLeft > 0 ? (
-                  <li className="mt-1 flex items-start gap-3 rounded-2xl border border-[#f6c36b]/35 bg-[#f6c36b]/10 px-4 py-3 text-[1rem] leading-[1.45] text-white/90">
-                    <Gift
-                      size={20}
-                      strokeWidth={2.2}
-                      className="mt-0.5 shrink-0 text-[#f6c36b]"
+                  /* Купон-квиток: корінець з картинкою, перфорація, шкала місць */
+                  <li className="relative mt-2 flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-[#3b2219] via-[#25170f] to-[#171210] ring-1 ring-[var(--color-accent-primary)]/45 sm:flex-row">
+                    <div className="relative h-40 w-full shrink-0 sm:h-auto sm:w-[38%] sm:max-w-[11.5rem]">
+                      <img
+                        src="/images/club/app/tile-lesson.webp"
+                        alt=""
+                        width={640}
+                        height={480}
+                        className="absolute inset-0 h-full w-full object-cover object-[50%_40%]"
+                      />
+                    </div>
+                    <div
+                      className="relative border-t-2 border-dashed border-white/25 sm:border-t-0 sm:border-l-2"
                       aria-hidden
-                    />
-                    <span className="flex flex-col gap-1">
-                      <span className="font-semibold text-[#f6c36b]">
+                    >
+                      <span className="absolute -top-[13px] -left-3 h-6 w-6 rounded-full bg-[var(--color-cod-gray-base)] sm:-top-3 sm:-left-[13px]" />
+                      <span className="absolute -top-[13px] -right-3 h-6 w-6 rounded-full bg-[var(--color-cod-gray-base)] sm:top-auto sm:right-auto sm:-bottom-3 sm:-left-[13px]" />
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3.5 sm:px-5">
+                      <span className="flex items-center gap-1.5 text-[0.7rem] font-bold tracking-[0.12em] text-[var(--color-accent-primary)] uppercase">
+                        <Gift size={14} strokeWidth={2.4} aria-hidden />
                         {t('clubPage.giftTitle')}
                       </span>
-                      <span>{t('clubPage.giftText')}</span>
-                      <span className="mt-1 w-fit rounded-full bg-[#f6c36b] px-2.5 py-0.5 text-xs font-bold text-[var(--color-cod-gray-base)]">
+                      <span className="font-[family-name:var(--font-heading)] text-[1.08rem] leading-snug font-semibold text-white">
+                        {t('clubPage.giftHeadline')}
+                      </span>
+                      <span className="text-sm leading-snug text-white/70">
+                        {t('clubPage.giftSub')}
+                      </span>
+                      <span className="mt-2 flex gap-[3px]" aria-hidden>
+                        {Array.from({ length: FOUNDER_GIFT_TOTAL }, (_, i) => (
+                          <span
+                            key={i}
+                            className={`h-1.5 flex-1 rounded-full ${
+                              i < FOUNDER_GIFT_TOTAL - giftLeft
+                                ? 'bg-white/15'
+                                : 'bg-[var(--color-accent-primary)]'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                      <span className="text-xs font-semibold text-white/80">
                         {t('clubPage.giftLeft', { count: giftLeft })}
                       </span>
-                    </span>
+                    </div>
                   </li>
                 ) : null}
               </ul>
@@ -209,7 +241,7 @@ const ClubPage: React.FC = () => {
 
             <div
               className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:p-7 ${
-                offer?.sales_open ? 'lg:mt-0' : ''
+                offer?.sales_open ? 'lg:mt-36' : ''
               }`}
             >
               {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
