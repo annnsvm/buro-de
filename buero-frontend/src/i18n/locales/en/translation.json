@@ -360,7 +360,7 @@
     "clubItemDaily": "A phrase of the day and a two-minute task",
     "clubItemTopics": "Every task leads to its own lesson of the course on the platform",
     "clubItemPeople": "People going through the same: ask anything, make mistakes",
-    "clubWhere": "The sessions run on Zoom, and the club's daily life - the phrase of the day, the tasks and the questions - happens in a private Telegram chat.",
+    "clubWhere": "The sessions run on Zoom, and the club's daily life - the phrase of the day, the tasks and the questions - happens in a private Telegram channel.",
     "clubStart": "Opens 5 January, waitlist",
     "clubPriceNote": "Founding-member price until 31 January, and it stays yours when you renew. After that {{quarter}} for 3 months or {{regular}} per month. Cancel any time.",
     "clubNotify": "Join the waitlist",
@@ -997,7 +997,7 @@
     "clubTitle": "We will tell you when the club opens"
   },
   "clubPage": {
-    "how": "After payment our Telegram bot lets you into the private group. No platform account needed, just an email.",
+    "how": "After payment our Telegram bot lets you into the private channel. No platform account needed, just an email.",
     "loading": "Loading prices…",
     "offerError": "Could not load the prices. Refresh the page or try again a bit later.",
     "opensOn": "Opening on {{date}} at 10:00 Berlin time",
@@ -1019,7 +1019,7 @@
     "title": "Just started German and afraid to open your mouth?",
     "lead": "30 days \"Stop staying silent\": 4 Zoom sessions, 4 tasks, and you will introduce yourself, spell things out and ask people to repeat.",
     "item1": "A Zoom session every week: we speak out loud, mistakes are fine",
-    "item2": "One task a week and a phrase of the day in the private chat",
+    "item2": "One task a week and a phrase of the day in the private channel",
     "item3": "Every task builds on its own lesson of the course on the platform",
     "item4": "People at your level going through the same",
     "forWhom": "For beginners at A1 and A2.1.",
@@ -1041,9 +1041,9 @@
     "checking": "Checking your payment…",
     "paidTitle": "You are in Büro.de Klub!",
     "paidUntil": "Access paid until {{date}}.",
-    "howToJoin": "Press the button: our Telegram bot opens, gives you the group link and lets you in automatically.",
+    "howToJoin": "Press the button: our Telegram bot opens, gives you the channel link and lets you in automatically.",
     "join": "Join the club in Telegram",
-    "linkByEmail": "We will email you the group link as soon as it opens.",
+    "linkByEmail": "We will email you the channel link as soon as it opens.",
     "emailCopy": "We have also sent the same link to your email.",
     "pendingTitle": "Payment is still processing",
     "pendingText": "The bank has not confirmed the payment yet. As soon as it does, we will email you the club access. If nothing arrives within 15 minutes, write to burode452@gmail.com.",
@@ -1051,9 +1051,9 @@
     "failedText": "No money was charged. You can try again with another card.",
     "tryAgain": "Try again",
     "celebrateTitle": "Yay, you're in!",
-    "celebrateText": "Büroschka and we are already waiting for you in the group. One step left.",
+    "celebrateText": "Büroschka and we are already waiting for you in the channel. One step left.",
     "step1": "Tap the button below to open our Telegram bot",
-    "step2": "Tap \"Start\" and the bot will send you the group link",
+    "step2": "Tap \"Start\" and the bot will send you the channel link",
     "step3": "Come in and say hi, we're all there)",
     "close": "Close"
   },
@@ -1081,7 +1081,7 @@
     "done": "Done",
     "week1": {
       "title": "I introduce myself",
-      "task": "A 30-second voice message: your name, where you are from, where you live. Post it in the chat."
+      "task": "A 30-second voice message: your name, where you are from, where you live. Post it in the comments under the task."
     },
     "week2": {
       "title": "I spell things out",
@@ -1096,7 +1096,7 @@
       "task": "Read the dialogue aloud 3 times; on Sunday we play it in pairs."
     },
     "meetingsTitle": "Zoom sessions",
-    "meetingsSunday": "We meet every Sunday. The link goes to the chat an hour before",
+    "meetingsSunday": "We meet every Sunday. The link goes to the channel an hour before",
     "bonusesTitle": "Bonuses",
     "bonusPhrases": "PDF \"Phrases that save the day\"",
     "bonusLetters": "Letter templates: doctor, work, landlord, Jobcenter",
