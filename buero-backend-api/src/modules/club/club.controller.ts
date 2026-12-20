@@ -79,4 +79,18 @@ export class ClubController {
     this.club.assertCronSecret(secret);
     return this.club.runDaily();
   }
+
+  /** Опублікувати або оновити закріп «Навігація» з кнопкою кабінету. Запускає Анна з GitHub Actions. */
+  @Post("navigation")
+  @HttpCode(200)
+  @SkipThrottle()
+  @ApiOperation({ summary: "Post or update the pinned club navigation (admin only)" })
+  navigation(
+    @Headers("x-cron-secret") secret: string | undefined,
+    @Body() body: { message_id?: number | string } | undefined,
+  ) {
+    this.club.assertCronSecret(secret);
+    const id = Number(body?.message_id);
+    return this.club.publishNavigation(Number.isInteger(id) && id > 0 ? id : undefined);
+  }
 }

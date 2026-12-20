@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -91,6 +92,8 @@ export type TelegramUpdate = {
     chat: { id: number; type: string };
     from?: TelegramUser;
     text?: string;
+    /** Кружочок. Анна пересилає свій боту, щоб отримати його id для привітання. */
+    video_note?: { file_id: string };
     /** Службові повідомлення групи: хтось зайшов, вийшов, змінили назву, фото чи закріп. */
     new_chat_members?: TelegramUser[];
     left_chat_member?: TelegramUser;
@@ -585,6 +588,13 @@ export class ClubService {
   ): Promise<void> {
     if (await this.hideServiceMessage(message)) return;
     if (message.chat.type !== "private" || !message.from) return;
+    if (message.video_note?.file_id) {
+      await this.telegram.sendMessage(
+        message.from.id,
+        CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
+      );
+      return;
+    }
     const text = message.text?.trim() ?? "";
     if (!text.startsWith("/start")) return;
 
@@ -675,10 +685,22 @@ export class ClubService {
 
     if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
       await this.telegram.approveJoinRequest(userId);
+      await this.sendPersonalWelcome(userId);
       return;
     }
     await this.telegram.declineJoinRequest(userId);
     await this.telegram.sendMessage(userId, CLUB_MESSAGES.joinDeclined(this.clubUrl()));
+  }
+
+  /**
+   * Персональне привітання: щойно людину впустили в канал, бот шле їй в особисті кружочок
+   * Ані. У самому каналі його ніхто інший не бачить. Id кружочка лежить у змінній
+   * TELEGRAM_WELCOME_VIDEO_NOTE; поки її немає, просто нічого не шлемо.
+   */
+  private async sendPersonalWelcome(userId: bigint): Promise<void> {
+    const fileId = this.config.get<string>("TELEGRAM_WELCOME_VIDEO_NOTE")?.trim();
+    if (!fileId) return;
+    await this.telegram.sendVideoNote(userId, fileId);
   }
 
   /** Бота щойно додали в групу чи канал: назвати id, щоб його було звідки взяти для налаштувань. */
@@ -850,6 +872,39 @@ export class ClubService {
   }
 
   /** Захист щоденної перевірки: її запускає розклад ззовні з цим секретом. */
+  /**
+   * Закріп «Навігація» в закритому каналі з кнопкою «Мій кабінет». Кнопка під постом можлива,
+   * лише якщо пост надіслав бот, тому публікуємо звідси. З messageId оновлюємо вже надісланий
+   * пост (підпис і кнопку), без нього надсилаємо новий і закріплюємо без сповіщення.
+   */
+  async publishNavigation(messageId?: number): Promise<{ message_id: number | null }> {
+    const chatId = this.telegram.clubChatId();
+    const appLink = this.telegram.appStartLink();
+    if (!chatId || !appLink) {
+      throw new BadRequestException("TELEGRAM_CLUB_CHAT_ID or TELEGRAM_BOT_USERNAME is not set");
+    }
+    const siteUrl = this.mailer.getSiteUrl().replace(/\/$/, "");
+    const caption = CLUB_MESSAGES.navigation(siteUrl);
+    const buttons = [{ text: CLUB_MESSAGES.navigationButton, url: appLink }];
+
+    if (messageId) {
+      const edited = await this.telegram.editCaption(chatId, messageId, caption, buttons);
+      if (edited === null) throw new BadRequestException("Telegram did not update the post");
+      return { message_id: messageId };
+    }
+
+    const sent = await this.telegram.sendPhoto(
+      chatId,
+      `${siteUrl}/images/club/navigation.jpg`,
+      caption,
+      buttons,
+    );
+    const id = sent?.message_id ?? null;
+    if (!id) throw new BadRequestException("Telegram did not accept the post");
+    await this.telegram.pinMessage(chatId, id);
+    return { message_id: id };
+  }
+
   assertCronSecret(given: string | undefined): void {
     const expected = this.config.get<string>("CLUB_CRON_SECRET")?.trim();
     const ok =
