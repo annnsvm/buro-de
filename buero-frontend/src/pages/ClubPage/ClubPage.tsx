@@ -131,7 +131,12 @@ const ClubPage: React.FC = () => {
   const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
   const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
   const { outerRef, innerRef, fit } = useFitToViewport([offer, showForm]);
-  const giftLeft = offer?.founder && !closed ? (offer.founder_gift_left ?? 0) : 0;
+  /** Купон показуємо, поки діє ціна засновника; коли місця скінчились, він «погашений». */
+  const showGift = Boolean(
+    offer?.founder && !closed && typeof offer.founder_gift_left === 'number',
+  );
+  const giftLeft = showGift ? Math.max(0, offer?.founder_gift_left ?? 0) : 0;
+  const giftGone = showGift && giftLeft === 0;
 
   return (
     <Section
@@ -185,17 +190,24 @@ const ClubPage: React.FC = () => {
                     <span>{t(`clubPage.${key}`)}</span>
                   </li>
                 ))}
-                {giftLeft > 0 ? (
+                {showGift ? (
                   /* Купон-квиток: корінець з картинкою, перфорація, шкала місць */
-                  <li className="relative mt-2 flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-[#3b2219] via-[#25170f] to-[#171210] ring-1 ring-[var(--color-accent-primary)]/45 sm:flex-row">
-                    <div className="relative h-40 w-full shrink-0 sm:h-auto sm:w-[38%] sm:max-w-[11.5rem]">
+                  <li
+                    className={`relative mt-2 flex flex-col overflow-hidden rounded-[22px] bg-gradient-to-br from-[#3b2219] via-[#25170f] to-[#171210] ring-1 sm:flex-row ${giftGone ? 'ring-white/15' : 'ring-[var(--color-accent-primary)]/45'}`}
+                  >
+                    <div className="relative aspect-[16/9] w-full shrink-0 sm:aspect-auto sm:min-h-[10.5rem] sm:w-[14rem]">
                       <img
                         src="/images/club/app/tile-lesson.webp"
                         alt=""
                         width={640}
                         height={480}
-                        className="absolute inset-0 h-full w-full object-cover object-[50%_40%]"
+                        className={`absolute inset-0 h-full w-full object-cover object-[50%_40%] ${giftGone ? 'opacity-50 grayscale' : ''}`}
                       />
+                      {giftGone ? (
+                        <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 rounded-lg border-[3px] border-[var(--color-accent-primary)] bg-[var(--color-cod-gray-base)]/70 px-3 py-1 font-[family-name:var(--font-heading)] text-lg font-extrabold tracking-wider text-[var(--color-accent-primary)] uppercase">
+                          {t('clubPage.giftGoneStamp')}
+                        </span>
+                      ) : null}
                     </div>
                     <div
                       className="relative border-t-2 border-dashed border-white/25 sm:border-t-0 sm:border-l-2"
@@ -204,16 +216,16 @@ const ClubPage: React.FC = () => {
                       <span className="absolute -top-[13px] -left-3 h-6 w-6 rounded-full bg-[var(--color-cod-gray-base)] sm:-top-3 sm:-left-[13px]" />
                       <span className="absolute -top-[13px] -right-3 h-6 w-6 rounded-full bg-[var(--color-cod-gray-base)] sm:top-auto sm:right-auto sm:-bottom-3 sm:-left-[13px]" />
                     </div>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3.5 sm:px-5">
+                    <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 px-4 py-3.5 sm:px-5">
                       <span className="flex items-center gap-1.5 text-[0.7rem] font-bold tracking-[0.12em] text-[var(--color-accent-primary)] uppercase">
                         <Gift size={14} strokeWidth={2.4} aria-hidden />
                         {t('clubPage.giftTitle')}
                       </span>
                       <span className="font-[family-name:var(--font-heading)] text-[1.08rem] leading-snug font-semibold text-white">
-                        {t('clubPage.giftHeadline')}
+                        {t(giftGone ? 'clubPage.giftGoneHeadline' : 'clubPage.giftHeadline')}
                       </span>
                       <span className="text-sm leading-snug text-white/70">
-                        {t('clubPage.giftSub')}
+                        {t(giftGone ? 'clubPage.giftGoneSub' : 'clubPage.giftSub')}
                       </span>
                       <span className="mt-2 flex gap-[3px]" aria-hidden>
                         {Array.from({ length: FOUNDER_GIFT_TOTAL }, (_, i) => (
@@ -227,9 +239,11 @@ const ClubPage: React.FC = () => {
                           />
                         ))}
                       </span>
-                      <span className="text-xs font-semibold text-white/80">
-                        {t('clubPage.giftLeft', { count: giftLeft })}
-                      </span>
+                      {giftGone ? null : (
+                        <span className="text-xs font-semibold text-white/80">
+                          {t('clubPage.giftLeft', { count: giftLeft })}
+                        </span>
+                      )}
                     </div>
                   </li>
                 ) : null}
