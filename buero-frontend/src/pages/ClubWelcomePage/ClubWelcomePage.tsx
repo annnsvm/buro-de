@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Container, Section } from '@/components/layout';
-import { Icon } from '@/components/ui';
+import { EmailSpamHint, Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
 import { ROUTES } from '@/helpers/routes';
 import { clubApi, type ClubCheckoutStatus } from '@/api/clubApi';
@@ -79,6 +79,7 @@ const ClubWelcomePage: React.FC = () => {
       <>
         <h1 className="text-3xl font-bold">{t('clubWelcome.pendingTitle')}</h1>
         <p className="text-white/80">{t('clubWelcome.pendingText')}</p>
+        <EmailSpamHint />
       </>
     );
   } else if (!state) {
@@ -122,6 +123,7 @@ const ClubWelcomePage: React.FC = () => {
           <p className="text-white/80">{t('clubWelcome.linkByEmail')}</p>
         )}
         <p className="text-sm text-white/60">{t('clubWelcome.emailCopy')}</p>
+        <EmailSpamHint />
       </>
     );
   }

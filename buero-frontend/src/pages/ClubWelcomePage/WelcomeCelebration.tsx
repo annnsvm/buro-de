@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import { Icon } from '@/components/ui';
+import { EmailSpamHint, Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
 import Confetti from './Confetti';
 
@@ -106,6 +106,7 @@ const WelcomeCelebration: React.FC<Props> = ({ paidUntil, joinUrl, onClose }) =>
           <p className="mt-6 text-center text-sm text-black/70">{t('clubWelcome.linkByEmail')}</p>
         )}
         <p className="mt-3 text-center text-sm text-black/50">{t('clubWelcome.emailCopy')}</p>
+        <EmailSpamHint tone="light" className="mt-3" />
       </div>
     </div>
   );

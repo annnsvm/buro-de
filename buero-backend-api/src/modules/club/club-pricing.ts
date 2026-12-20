@@ -6,15 +6,19 @@
  * лише для показу; що списати, вирішує тільки цей файл.
  */
 
-export const CLUB_PLANS = ["month", "quarter"] as const;
+export const CLUB_PLANS = ["month", "quarter", "half"] as const;
 export type ClubPlan = (typeof CLUB_PLANS)[number];
 
 export const CLUB_PRICES_EUR: Record<"founder" | "regular", Record<ClubPlan, number>> = {
-  founder: { month: 12, quarter: 29 },
-  regular: { month: 19, quarter: 45 },
+  founder: { month: 12, quarter: 29, half: 54 },
+  regular: { month: 19, quarter: 45, half: 79 },
 };
 
-export const PLAN_MONTHS: Record<ClubPlan, number> = { month: 1, quarter: 3 };
+/** Пів року (half) додано 19.12.2026: хто оплатив 6 місяців, той майже не йде. */
+export const PLAN_MONTHS: Record<ClubPlan, number> = { month: 1, quarter: 3, half: 6 };
+
+/** Скільки перших засновників отримують 15 хв у Zoom з Анною або Мішею. */
+export const FOUNDER_GIFT_SEATS = 30;
 
 /** 31.01.2027, 23:59:59 за Берліном (CET, UTC+1). */
 export const FOUNDER_DEADLINE = new Date("2027-01-31T22:59:59Z");

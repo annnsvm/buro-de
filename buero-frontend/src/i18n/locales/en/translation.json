@@ -358,9 +358,9 @@
     "clubItemsAria": "What the club includes",
     "clubItemSpeaking": "Weekly speaking sessions on Zoom, separate for A1 and A2",
     "clubItemDaily": "A phrase of the day and a two-minute task",
-    "clubItemTopics": "Topic threads: Jobcenter and letters, the doctor, work, housing",
+    "clubItemTopics": "Every task leads to its own lesson of the course on the platform",
     "clubItemPeople": "People going through the same: ask anything, make mistakes",
-    "clubWhere": "The sessions run on Zoom, and the club's daily life - the phrase of the day, the tasks and the questions - happens in a private Telegram channel.",
+    "clubWhere": "The sessions run on Zoom, and the club's daily life - the phrase of the day, the tasks and the questions - happens in a private Telegram chat.",
     "clubStart": "Opens 5 January, waitlist",
     "clubPriceNote": "Founding-member price until 31 January, and it stays yours when you renew. After that {{quarter}} for 3 months or {{regular}} per month. Cancel any time.",
     "clubNotify": "Join the waitlist",
@@ -1006,7 +1006,24 @@
     "legalOffer": "public offer",
     "noAutoRenew": "No automatic charges: you renew yourself, whenever you like.",
     "mascotDe": "Na, kommst du mit?",
-    "mascotUk": "So, are you in?"
+    "mascotUk": "So, are you in?",
+    "kicker": "Büro.de Klub · 30 days \"Stop staying silent\"",
+    "title": "Just started German and afraid to open your mouth?",
+    "lead": "30 days \"Stop staying silent\": 4 Zoom sessions, 4 tasks, and you will introduce yourself, spell things out and ask people to repeat.",
+    "item1": "A Zoom session every week: we speak out loud, mistakes are fine",
+    "item2": "One task a week and a phrase of the day in the private chat",
+    "item3": "Every task builds on its own lesson of the course on the platform",
+    "item4": "People at your level going through the same",
+    "forWhom": "For beginners at A1 and A2.1.",
+    "plan_half": "6 months",
+    "halfHint": "Gift: a 30-minute private lesson",
+    "founderGift": "The first 30 founding members get 15 minutes on Zoom with Anna or Misha: we check your level and tell you which lessons to start with. Places left: {{count}}.",
+    "closedTitle": "The club is closed for new members right now",
+    "closedText": "The next opening is in spring. Leave your email and we will write to you first.",
+    "renewToggle": "I'm already in the club and want to renew",
+    "renewNote": "You can renew between openings too. If you are a founding member, your price stays yours: the payment page shows the exact amount.",
+    "renew": "Renew",
+    "closedError": "The club is closed. Only members can renew: check that this is the email you paid with."
   },
   "clubWelcome": {
     "checking": "Checking your payment…",
@@ -1022,10 +1039,14 @@
     "failedText": "No money was charged. You can try again with another card.",
     "tryAgain": "Try again",
     "celebrateTitle": "Yay, you're in!",
-    "celebrateText": "Büroschka is already waiting for you in the group. One step left.",
+    "celebrateText": "Büroschka and we are already waiting for you in the group. One step left.",
     "step1": "Tap the button below to open our Telegram bot",
     "step2": "Tap \"Start\" and the bot will send you the group link",
     "step3": "Come in and say hi, we're all there)",
     "close": "Close"
+  },
+  "emailSpamHint": {
+    "title": "Can't see the email?",
+    "text": "Check Spam and Promotions."
   }
 }

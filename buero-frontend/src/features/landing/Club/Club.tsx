@@ -13,6 +13,7 @@ import {
   CLUB_REGULAR_PRICE_EUR,
   CLUB_REGULAR_QUARTER_PRICE_EUR,
   CLUB_PUBLIC_SALES_FROM,
+  CLUB_PUBLIC_SALES_UNTIL,
   CLUB_TELEGRAM_URL,
 } from '@/helpers/clubLinks';
 import Reveal from '../shared/Reveal';
@@ -46,7 +47,10 @@ const formatEur = (value: number, locale: string) =>
 const Club: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language ?? 'uk';
-  const [salesOpen] = useState(() => Date.now() >= CLUB_PUBLIC_SALES_FROM.getTime());
+  const [salesOpen] = useState(() => {
+    const now = Date.now();
+    return now >= CLUB_PUBLIC_SALES_FROM.getTime() && now <= CLUB_PUBLIC_SALES_UNTIL.getTime();
+  });
 
   return (
     <Section id="club" className="bg-[var(--color-cod-gray-base)] py-16 text-white sm:py-20">
