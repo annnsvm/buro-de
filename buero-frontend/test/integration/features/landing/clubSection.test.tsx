@@ -46,7 +46,7 @@ describe('Club section', () => {
     const { container } = renderWithProviders(<Club />);
 
     expect(screen.getByText('Клуб у Telegram')).toBeVisible();
-    expect(screen.getByText(/у закритому чаті в Telegram/)).toBeVisible();
+    expect(screen.getByText(/у закритому каналі в Telegram/)).toBeVisible();
     expect(container.querySelector('use[href$="#icon-telegram"]')).not.toBeNull();
   });
 

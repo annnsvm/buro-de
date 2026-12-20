@@ -681,13 +681,18 @@ export class ClubService {
     await this.telegram.sendMessage(userId, CLUB_MESSAGES.joinDeclined(this.clubUrl()));
   }
 
-  /** Бота щойно додали в групу: назвати її id, щоб його було звідки взяти для налаштувань. */
+  /** Бота щойно додали в групу чи канал: назвати id, щоб його було звідки взяти для налаштувань. */
   private async handleBotAdded(
     update: NonNullable<TelegramUpdate["my_chat_member"]>,
   ): Promise<void> {
+    if (!["administrator", "member"].includes(update.new_chat_member?.status ?? "")) return;
+    /** У канал нічого не пишемо: це побачили б усі учасники. Id лишаємо в логах сервера. */
+    if (update.chat.type === "channel") {
+      this.logger.log(`Бота додали в канал, id: ${update.chat.id}`);
+      return;
+    }
     if (this.telegram.clubChatId()) return;
     if (!["group", "supergroup"].includes(update.chat.type)) return;
-    if (!["administrator", "member"].includes(update.new_chat_member?.status ?? "")) return;
     await this.telegram.sendMessage(update.chat.id, CLUB_MESSAGES.chatLinked(String(update.chat.id)));
   }
 

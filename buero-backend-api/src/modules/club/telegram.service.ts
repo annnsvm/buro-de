@@ -101,7 +101,7 @@ export class TelegramService {
     );
   }
 
-  /** Закрита група учасників. Порожньо, поки бота не додали в групу. */
+  /** Закритий канал (або група) учасників. Порожньо, поки бота не додали туди. */
   clubChatId(): string | null {
     return this.config.get<string>("TELEGRAM_CLUB_CHAT_ID")?.trim() || null;
   }
