@@ -87,9 +87,17 @@ type TelegramUser = { id: number; username?: string; first_name?: string };
 
 export type TelegramUpdate = {
   message?: {
+    message_id?: number;
     chat: { id: number; type: string };
     from?: TelegramUser;
     text?: string;
+    /** Службові повідомлення групи: хтось зайшов, вийшов, змінили назву, фото чи закріп. */
+    new_chat_members?: TelegramUser[];
+    left_chat_member?: TelegramUser;
+    new_chat_title?: string;
+    new_chat_photo?: unknown;
+    delete_chat_photo?: boolean;
+    pinned_message?: unknown;
   };
   chat_join_request?: {
     chat: { id: number };
@@ -547,10 +555,35 @@ export class ClubService {
     }
   }
 
+  /**
+   * У закритій групі прибираємо службові рядки «зайшов», «запросив», «вийшов», «змінив
+   * назву», «закріпив»: учасники не бачать, хто приходить і йде. Боту потрібне право
+   * адміна «Видаляти повідомлення».
+   */
+  private async hideServiceMessage(
+    message: NonNullable<TelegramUpdate["message"]>,
+  ): Promise<boolean> {
+    const clubChatId = this.telegram.clubChatId();
+    if (!clubChatId || String(message.chat.id) !== clubChatId || !message.message_id) {
+      return false;
+    }
+    const isService =
+      Boolean(message.new_chat_members?.length) ||
+      Boolean(message.left_chat_member) ||
+      message.new_chat_title !== undefined ||
+      message.new_chat_photo !== undefined ||
+      Boolean(message.delete_chat_photo) ||
+      message.pinned_message !== undefined;
+    if (!isService) return false;
+    await this.telegram.deleteMessage(clubChatId, message.message_id);
+    return true;
+  }
+
   private async handleMessage(
     message: NonNullable<TelegramUpdate["message"]>,
     now: Date,
   ): Promise<void> {
+    if (await this.hideServiceMessage(message)) return;
     if (message.chat.type !== "private" || !message.from) return;
     const text = message.text?.trim() ?? "";
     if (!text.startsWith("/start")) return;
