@@ -411,7 +411,11 @@ export class ClubService {
 
     const plan = payment.plan as ClubPlan;
     const member = payment.member;
-    const renewal = Boolean(member.paidUntil);
+    /**
+     * Продовження - лише коли доступ ще діє. Хто повертається після кінця доступу чи після
+     * повернення коштів (paidUntil тоді в минулому, але не null), купує клуб наново.
+     */
+    const renewal = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
     const period = nextPeriod(now, member.paidUntil, plan);
     const wasFounder = member.founder;
 
@@ -478,12 +482,15 @@ export class ClubService {
     await this.sendPaidEmail(updated.email, joinUrl, period.end, renewal, gifts);
 
     if (updated.telegramUserId) {
-      await this.telegram.sendMessage(
-        updated.telegramUserId,
-        CLUB_MESSAGES.renewed(period.end),
-      );
-      /** Повернувся після видалення - дати нове посилання, старої заявки вже немає. */
-      if (member.removedAt) await this.sendJoinLink(updated.telegramUserId, period.end);
+      if (renewal && !member.removedAt) {
+        await this.telegram.sendMessage(
+          updated.telegramUserId,
+          CLUB_MESSAGES.renewed(period.end),
+        );
+      } else {
+        /** Повертається після кінця доступу чи видалення - нове посилання, старі вже не діють. */
+        await this.sendJoinLink(updated.telegramUserId, period.end);
+      }
     }
   }
 
@@ -659,6 +666,11 @@ export class ClubService {
   }
 
   private async sendJoinLink(userId: bigint, paidUntil: Date): Promise<void> {
+    /**
+     * Якщо людину колись прибрали з каналу вручну, Telegram тримає її в «Вилучених», і
+     * будь-яке посилання показує їй «термін дії минув». Оплатила - знімаємо це обмеження.
+     */
+    await this.telegram.unbanFromClub(userId);
     const link = await this.telegram.createJoinRequestLink(`member ${userId}`);
     if (!link) {
       await this.telegram.sendMessage(userId, CLUB_MESSAGES.noChatYet());

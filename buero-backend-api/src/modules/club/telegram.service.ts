@@ -268,6 +268,17 @@ export class TelegramService {
     return banned !== null;
   }
 
+  /** Зняти бан у каналі, якщо він є (людину прибрали вручну). Інших не чіпає. */
+  async unbanFromClub(userId: bigint): Promise<void> {
+    const chatId = this.clubChatId();
+    if (!chatId) return;
+    await this.call("unbanChatMember", {
+      chat_id: chatId,
+      user_id: userId.toString(),
+      only_if_banned: true,
+    });
+  }
+
   /** Підписати бота на webhook. Викликається при старті, якщо все налаштовано. */
   setWebhook(url: string, secret: string): Promise<unknown> {
     return this.call("setWebhook", {
