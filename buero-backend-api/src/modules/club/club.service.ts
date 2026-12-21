@@ -624,7 +624,8 @@ export class ClubService {
     }
     const command = message.text?.trim() ?? "";
     const fromId = BigInt(message.from.id);
-    if (command === "/id") {
+    /** «/id», «/id 1», «/id@BuroDeKlubBot»: усе це той самий запит id. */
+    if (/^\/id(@\w+)?(\s|$)/i.test(command)) {
       await this.telegram.sendMessage(message.from.id, `Твій Telegram id: ${message.from.id}`);
       return;
     }
