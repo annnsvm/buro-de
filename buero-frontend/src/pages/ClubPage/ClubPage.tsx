@@ -155,7 +155,8 @@ const ClubPage: React.FC = () => {
                 height: fit.available,
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: fit.height ? 'flex-start' : 'center',
+                /* З цінами блоки притиснуті донизу, Бюрошка може піднятися до рівня лого. */
+                justifyContent: showForm ? 'flex-end' : fit.height ? 'flex-start' : 'center',
               }
             : undefined
         }
@@ -264,7 +265,7 @@ const ClubPage: React.FC = () => {
               className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:p-7 ${
                 /* Висока картка з цінами: місце для Бюрошки над нею входить у розмір блоку.
                    Коротка картка листа очікування стоїть посередині лівої колонки. */
-                showForm ? 'lg:mt-36' : 'lg:mt-0'
+                showForm ? 'lg:mt-14' : 'lg:mt-0'
               }`}
             >
               {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
