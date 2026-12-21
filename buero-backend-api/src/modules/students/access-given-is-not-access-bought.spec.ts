@@ -38,6 +38,8 @@ describe("students on the teacher's list", () => {
     courseId: COURSE,
     accessType: "purchase",
     grantedByTeacherAt: null,
+    /** Куплене доводить платіж, а не відсутність позначки викладачки. */
+    paymentId: "pay-1",
     createdAt: new Date("2026-01-01"),
     course: { title: "Deutsch A1" },
     ...over,
@@ -105,6 +107,21 @@ describe("students on the teacher's list", () => {
       const [student] = await service.list();
 
       expect(student.courses[0].access).toBe("purchase");
+    });
+
+    /**
+     * Доступи, відкриті руками до 05.12.2026, позначки не мають: стовпця тоді ще не
+     * було. Поки список питав саме про позначку, кожен такий студент стояв у ньому
+     * як покупець, і той самий рахунок з'їдав місце за ціною відкриття.
+     */
+    it("does not call a course given before the column existed bought", async () => {
+      prisma.userCourseAccess.findMany.mockResolvedValue([
+        access({ grantedByTeacherAt: null, paymentId: null }),
+      ]);
+
+      const [student] = await service.list();
+
+      expect(student.courses[0].access).toBe("granted");
     });
 
     /** The distinction the column exists for. */

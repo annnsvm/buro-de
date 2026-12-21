@@ -85,11 +85,16 @@ describe("checkout price", () => {
   });
 
   /** Доступ, відкритий викладачем руками, грошей не приніс і місця не займає. */
-  it("рахує місцями лише оплачені доступи", async () => {
+  /**
+   * Місце займає платіж, а не тип доступу. Доступ, відкритий викладачкою руками,
+   * платежа не має - і до 05.12.2026 його не було чим відрізнити, бо стовпця
+   * `granted_by_teacher_at` ще не існувало. Тому питання ставиться про платіж.
+   */
+  it("рахує місцями лише доступи, за якими є платіж", async () => {
     const { prisma } = await run(0);
 
     expect(prisma.userCourseAccess.count).toHaveBeenCalledWith({
-      where: { courseId: "c1", accessType: "purchase", grantedByTeacherAt: null },
+      where: { courseId: "c1", accessType: "purchase", paymentId: { not: null } },
     });
   });
 });

@@ -62,6 +62,7 @@ export class StudentsService {
           courseId: true,
           accessType: true,
           grantedByTeacherAt: true,
+          paymentId: true,
           createdAt: true,
           course: { select: { title: true } },
         },
@@ -97,7 +98,7 @@ export class StudentsService {
       rows.push({
         course_id: access.courseId,
         course_title: access.course.title,
-        access: this.accessKind(access.accessType, access.grantedByTeacherAt),
+        access: this.accessKind(access),
         opened_at: access.createdAt,
         completed_materials: completed,
         total_materials: total,
@@ -120,14 +121,20 @@ export class StudentsService {
    * `purchase` with a teacher's timestamp on it is a course given, not bought. Keeping the
    * two apart here is the whole reason the column exists: without it, everyone who was
    * handed a course would be counted among the people who paid for one.
+   *
+   * Самої позначки недосить. Стовпець `granted_by_teacher_at` з'явився 05.12.2026, і в
+   * кожного доступу, відкритого руками до того дня, він порожній - такі студенти стояли
+   * в списку як покупці. Куплене від подарованого відрізняє платіж, і це те саме
+   * запитання, яким лічильник місць міряє ціну відкриття.
    */
-  private accessKind(
-    accessType: UserCourseAccessType,
-    grantedByTeacherAt: Date | null,
-  ): StudentAccessKind {
-    if (accessType === UserCourseAccessType.trial) return "trial";
-    if (accessType === UserCourseAccessType.subscription) return "subscription";
-    return grantedByTeacherAt ? "granted" : "purchase";
+  private accessKind(access: {
+    accessType: UserCourseAccessType;
+    grantedByTeacherAt: Date | null;
+    paymentId: string | null;
+  }): StudentAccessKind {
+    if (access.accessType === UserCourseAccessType.trial) return "trial";
+    if (access.accessType === UserCourseAccessType.subscription) return "subscription";
+    return access.paymentId && !access.grantedByTeacherAt ? "purchase" : "granted";
   }
 
   /**
@@ -215,7 +222,7 @@ export class StudentsService {
   ): Promise<{ removed: StudentAccessKind }> {
     const existing = await this.prisma.userCourseAccess.findUnique({
       where: { userId_courseId: { userId, courseId } },
-      select: { accessType: true, grantedByTeacherAt: true },
+      select: { accessType: true, grantedByTeacherAt: true, paymentId: true },
     });
     if (!existing) {
       throw new NotFoundException("У цього студента немає доступу до цього курсу");
@@ -226,7 +233,7 @@ export class StudentsService {
     });
 
     return {
-      removed: this.accessKind(existing.accessType, existing.grantedByTeacherAt),
+      removed: this.accessKind(existing),
     };
   }
 

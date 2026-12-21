@@ -77,8 +77,18 @@ export const priceToCharge = (
   seatsTaken: number,
 ): number | null => openingOffer(course, seatsTaken)?.price ?? toNumber(course.price);
 
-/** The filter that decides which access rows count as a seat taken. */
+/**
+ * Які рядки доступу рахуються за зайняте місце.
+ *
+ * Місце займає платіж, і доказ платежу - це `paymentId`. Спершу тут стояло
+ * `grantedByTeacherAt: null`, тобто «не видано руками», і воно рахувало зайвих:
+ * стовпець `granted_by_teacher_at` з'явився 05.12.2026, і в кожного доступу,
+ * відкритого руками до того дня, він порожній. На курсі, якого ще ніхто не купив,
+ * лічильник показував одинадцять проданих місць.
+ *
+ * Питання «чи за це заплатили» має одну правильну відповідь: чи є платіж.
+ */
 export const PAID_SEAT = {
   accessType: "purchase",
-  grantedByTeacherAt: null,
+  paymentId: { not: null },
 } as const;

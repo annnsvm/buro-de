@@ -8,6 +8,7 @@ import { existsSync } from "fs";
 import { join } from "path";
 import nodemailer, { type Transporter } from "nodemailer";
 import { BrevoService } from "../brevo/brevo.service";
+import { emailAssetOrigin } from "./paper-layout";
 
 const LOGO_CID = "buro-logo";
 
@@ -123,7 +124,8 @@ export class MailerService {
   private publicLogoUrl(): string {
     return (
       this.config.get<string>("MAIL_LOGO_URL") ??
-      `${this.getSiteUrl()}/images/logo_email.png`
+      // Кінцевий хост, без редиректу - див. emailAssetOrigin.
+      `${emailAssetOrigin(this.getSiteUrl())}/images/logo_email.png`
     );
   }
 

@@ -9,6 +9,7 @@ import { Logo } from '@/components/ui';
 import { ROUTES } from '@/helpers/routes';
 import TrialSidebarBlurTail from './TrialSidebarBlurTail';
 import WorkspaceScrollArea from '@/components/modal/WorkspaceScrollArea';
+import type { OpeningOffer } from '@/types/features/courses-catalog/CourseCard.types';
 
 export type CourseLearningSidebarProps = {
   modules: CourseModule[];
@@ -20,6 +21,8 @@ export type CourseLearningSidebarProps = {
   lockedMaterialIds?: ReadonlySet<string>;
   checkoutCourseId?: string;
   coursePrice?: number | null;
+  /** Пропозиція відкриття, коли вона є: ціна, яку справді візьме каса. */
+  courseOpeningOffer?: OpeningOffer | null;
   courseStructureMobileOpen?: boolean;
   onCourseStructureMobileChange?: (open: boolean) => void;
   hideMobileFloatingStructureButton?: boolean;
@@ -34,6 +37,7 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
   lockedMaterialIds,
   checkoutCourseId,
   coursePrice = null,
+  courseOpeningOffer = null,
   courseStructureMobileOpen,
   onCourseStructureMobileChange,
   hideMobileFloatingStructureButton = false,
@@ -134,6 +138,7 @@ const CourseLearningSidebar: React.FC<CourseLearningSidebarProps> = ({
             previewModule={nextLockedModulePreview}
             moduleNumber={nextLockedModulePreview?.number}
             price={coursePrice}
+            openingOffer={courseOpeningOffer}
           />
         ) : null}
       </>

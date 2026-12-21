@@ -10,18 +10,25 @@ const TrialSidebarBlurTail: React.FC<TrialSidebarBlurTailProps> = ({
   previewModule = null,
   moduleNumber = 2,
   price = null,
+  openingOffer = null,
 }) => {
   const { t } = useTranslation();
+
+  const asEuro = (value: number) =>
+    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' }).format(value);
 
   /**
    * A trial no longer expires, so the only thing that moves someone to buy is knowing
    * what the rest of the course costs. Without this the price is visible in the
    * catalog only, and is forgotten within days of starting the trial.
+   *
+   * Поки діє ціна відкриття, тут стоїть саме вона, бо саме її візьме каса. Повна
+   * ціна лишається поруч перекресленою: студент, який бачив знижку в каталозі, має
+   * бачити її й на кнопці, якою курс купують.
    */
+  const payNow = openingOffer ? openingOffer.price : price;
   const priceLabel =
-    typeof price === 'number' && Number.isFinite(price)
-      ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'EUR' }).format(price)
-      : null;
+    typeof payNow === 'number' && Number.isFinite(payNow) ? asEuro(payNow) : null;
   const moduleTitle = previewModule?.title ?? t('coursePage.lockedModuleFallback');
   const completedTotal = previewModule != null ? String(previewModule.materialCount) : '?';
 
@@ -109,8 +116,25 @@ const TrialSidebarBlurTail: React.FC<TrialSidebarBlurTailProps> = ({
               className="pointer-events-auto w-full max-w-[260px] min-w-[180px] rounded-full bg-[var(--color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--color-text-on-accent)] shadow-md hover:bg-[var(--color-primary-hover)] sm:text-base"
             />
             {priceLabel ? (
-              <span className="text-sm font-semibold text-[var(--color-neutral-darkest)]">
+              <span className="flex items-baseline gap-1.5 text-sm font-semibold text-[var(--color-neutral-darkest)]">
                 {priceLabel}
+                {openingOffer ? (
+                  <>
+                    <span className="sr-only">{t('courses.openingInsteadOf')}</span>
+                    {/** Червона риска: саме вона читається як знижка, як і на картці. */}
+                    <s className="text-xs font-normal text-[var(--color-text-secondary)] [text-decoration-color:var(--color-primary)] [text-decoration-thickness:2px]">
+                      {asEuro(openingOffer.fullPrice)}
+                    </s>
+                  </>
+                ) : null}
+              </span>
+            ) : null}
+            {openingOffer ? (
+              <span className="text-xs font-semibold text-[var(--color-primary)]">
+                {t('courses.openingSeatsLeft', {
+                  count: openingOffer.seatsLeft,
+                  seats: openingOffer.seats,
+                })}
               </span>
             ) : null}
           </div>

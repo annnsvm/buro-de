@@ -13,6 +13,7 @@ import CheckoutButton from '@/features/subscriptions/components/CheckoutButton';
 import { startCourseTrialRequest } from '@/features/courses-catalog/courseTrialFlow';
 import { invalidateMyLearningCourses } from '@/api/myLearningCourses';
 import { completeCourseMaterial, markLessonOpened } from '@/api/progressApi';
+import { readOpeningOffer } from '@/api/openingOffer';
 import type { CourseModule } from '@/features/courses-catalog/CourseStructure';
 import {
   CourseLearningSidebar,
@@ -581,6 +582,7 @@ const CoursePage: React.FC = () => {
           lockedModuleIds.size > 0 || lockedMaterialIds.size > 0 ? courseId : undefined
         }
         coursePrice={course.price ?? null}
+        courseOpeningOffer={readOpeningOffer(course)}
         courseStructureMobileOpen={courseStructureMobileOpen}
         onCourseStructureMobileChange={setCourseStructureMobileOpen}
         hideMobileFloatingStructureButton
