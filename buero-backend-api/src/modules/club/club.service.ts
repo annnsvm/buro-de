@@ -452,7 +452,8 @@ export class ClubService {
         where: { id: member.id },
         data: {
           paidUntil: period.end,
-          founder: member.founder || payment.founderPrice,
+          /** Хто повернувся після кінця доступу і заплатив звичайну ціну, вже не засновник. */
+          founder: payment.founderPrice,
           reminder3SentAt: null,
           reminder1SentAt: null,
           removedAt: null,
@@ -889,7 +890,7 @@ export class ClubService {
             : null;
         await this.telegram.sendMessage(
           member.telegramUserId,
-          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl, next),
+          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl, next, member.founder),
         );
       }
       await this.prisma.clubMember.update({
@@ -904,7 +905,7 @@ export class ClubService {
     });
     for (const member of remind1) {
       if (member.telegramUserId) {
-        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.remind1(renewUrl));
+        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.remind1(renewUrl, member.founder));
       }
       await this.prisma.clubMember.update({
         where: { id: member.id },
@@ -947,10 +948,12 @@ export class ClubService {
     });
     for (const member of winback) {
       if (member.telegramUserId) {
-        const founderUntil =
+        const graceEnd =
           member.founder && member.paidUntil
             ? new Date(member.paidUntil.getTime() + FOUNDER_GRACE_DAYS * DAY_MS)
             : null;
+        /** Ціна засновника тримається лише до кінця доступу, тож після нього про неї не пишемо. */
+        const founderUntil = graceEnd && graceEnd.getTime() > now.getTime() ? graceEnd : null;
         await this.telegram.sendMessage(
           member.telegramUserId,
           CLUB_MESSAGES.winback(renewUrl, founderUntil),

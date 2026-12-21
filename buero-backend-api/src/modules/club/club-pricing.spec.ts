@@ -43,11 +43,21 @@ describe("club pricing", () => {
     ).toBe(true);
     expect(
       paysFounderPrice({
-        now: new Date("2027-04-20T00:00:00Z"),
+        now: new Date("2027-04-10T00:00:00Z"),
         foundersSoFar: FOUNDER_SEATS,
         member: { founder: true, paidUntil: new Date("2027-04-10T00:00:00Z") },
       }),
     ).toBe(true);
+  });
+
+  it("drops the founder price as soon as access ends without renewal", () => {
+    expect(
+      paysFounderPrice({
+        now: new Date("2027-04-10T00:01:00Z"),
+        foundersSoFar: FOUNDER_SEATS,
+        member: { founder: true, paidUntil: new Date("2027-04-10T00:00:00Z") },
+      }),
+    ).toBe(false);
   });
 
   it("drops the founder price after a long break", () => {
