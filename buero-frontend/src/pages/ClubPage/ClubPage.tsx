@@ -21,9 +21,6 @@ const PLAN_ORDER: ClubPlan[] = ['quarter', 'half', 'month'];
 /** Скільки засновників отримують 15 хвилин у Zoom. */
 const FOUNDER_GIFT_TOTAL = 30;
 
-/** На скільки Бюрошка виглядає над карткою з цінами (його висота мінус відступ картки). */
-const MASCOT_OVERHANG = 96;
-
 /** Найменший масштаб: далі текст стає задрібним, і краще вже прокрутити. */
 const MIN_FIT_SCALE = 0.5;
 
@@ -33,7 +30,13 @@ const MIN_FIT_SCALE = 0.5;
  * і підвалом, ставимо блок посередині, а якщо він вищий, пропорційно зменшуємо.
  * На телефоні сторінка просто гортається.
  */
-const useFitToViewport = (deps: unknown[]) => {
+/**
+ * Над карткою з цінами виглядає Бюрошка. Він може зайти на рівень лого, але не вище краю
+ * вікна, тож над блоками лишаємо щонайменше стільки місця.
+ */
+const MASCOT_RESERVE = 40;
+
+const useFitToViewport = (reserveTop: number, deps: unknown[]) => {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState({ scale: 1, height: 0, available: 0, natural: 0 });
@@ -56,7 +59,7 @@ const useFitToViewport = (deps: unknown[]) => {
       const available = Math.floor(
         window.innerHeight - top - padBottom - (footer?.offsetHeight ?? 0),
       );
-      const scale = Math.min(1, Math.max(MIN_FIT_SCALE, available / natural));
+      const scale = Math.min(1, Math.max(MIN_FIT_SCALE, (available - reserveTop) / natural));
       setFit({ scale, height: scale < 1 ? natural * scale : 0, available, natural });
     };
 
@@ -138,13 +141,23 @@ const ClubPage: React.FC = () => {
   const showForm = Boolean(offer && (offer.sales_open || (closed && renewing)));
   const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
   const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
-  const { outerRef, innerRef, fit } = useFitToViewport([offer, showForm]);
-  /** Чи вміщається Бюрошка над карткою з цінами всередині блоку, не заходячи на лого. */
-  const mascotRoom =
-    showForm &&
-    fit.available > 0 &&
-    fit.scale === 1 &&
-    fit.available >= fit.natural + MASCOT_OVERHANG;
+  const { outerRef, innerRef, fit } = useFitToViewport(showForm ? MASCOT_RESERVE : 0, [
+    offer,
+    showForm,
+  ]);
+  /** Блоки посередині між шапкою й підвалом, але Бюрошці над ними лишається місце. */
+  const reserveTop = showForm ? MASCOT_RESERVE : 0;
+  const fitTop = fit.available
+    ? Math.floor(
+        fit.height
+          ? reserveTop
+          : Math.min(
+              fit.available - fit.natural,
+              /* +10: знизу блок ще має відступ секції, вирівнюємо до шапки й підвалу */
+              Math.max(reserveTop, (fit.available - fit.natural + 10) / 2),
+            ),
+      )
+    : 0;
   /** Купон показуємо, поки діє ціна засновника; коли місця скінчились, він «погашений». */
   const showGift = Boolean(
     offer?.founder && !closed && typeof offer.founder_gift_left === 'number',
@@ -162,15 +175,13 @@ const ClubPage: React.FC = () => {
                 height: fit.available,
                 display: 'flex',
                 flexDirection: 'column',
-                /* Місця вдосталь: блоки разом з Бюрошкою посередині. Тісно: з цінами
-                   притискаємо донизу, і Бюрошка може піднятися до рівня лого. */
-                justifyContent:
-                  showForm && !mascotRoom ? 'flex-end' : fit.height ? 'flex-start' : 'center',
+                /* Відступи рахуємо від блоків: вони посередині, Бюрошка може зайти вгору до лого. */
+                justifyContent: 'flex-start',
+                paddingTop: fitTop,
               }
             : undefined
         }
       >
-        {mascotRoom ? <div aria-hidden style={{ height: MASCOT_OVERHANG, flexShrink: 0 }} /> : null}
         <div
           ref={innerRef}
           style={
@@ -271,13 +282,7 @@ const ClubPage: React.FC = () => {
               </p>
             </div>
 
-            <div
-              className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:p-7 ${
-                /* Висока картка з цінами: місце для Бюрошки над нею входить у розмір блоку.
-                   Коротка картка листа очікування стоїть посередині лівої колонки. */
-                showForm ? 'lg:mt-14' : 'lg:mt-0'
-              }`}
-            >
+            <div className="relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:mt-0 lg:p-7">
               {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
               <div
                 className="pointer-events-none absolute right-4 bottom-full flex items-end gap-2 sm:right-8"
