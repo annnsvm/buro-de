@@ -57,3 +57,40 @@ CREATE TABLE "club_referrals" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "club_referrals_pkey" PRIMARY KEY ("telegram_user_id")
 );
+
+-- Bot chains: onboarding, rehearsal leads, renewal
+-- AlterTable
+ALTER TABLE "club_members" ADD COLUMN     "churn_reason" TEXT,
+ADD COLUMN     "onboard_started_at" TIMESTAMP(3),
+ADD COLUMN     "progress_reset_at" TIMESTAMP(3);
+
+-- CreateTable
+CREATE TABLE "club_leads" (
+    "telegram_user_id" BIGINT NOT NULL,
+    "username" TEXT,
+    "first_name" TEXT,
+    "source" TEXT NOT NULL,
+    "rehearsal" TEXT,
+    "attended_at" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "club_leads_pkey" PRIMARY KEY ("telegram_user_id")
+);
+
+-- CreateTable
+CREATE TABLE "club_bot_steps" (
+    "id" TEXT NOT NULL,
+    "telegram_user_id" BIGINT NOT NULL,
+    "chain" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "sent_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "club_bot_steps_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "club_leads_rehearsal_idx" ON "club_leads"("rehearsal");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "club_bot_steps_telegram_user_id_chain_key_key" ON "club_bot_steps"("telegram_user_id", "chain", "key");
+

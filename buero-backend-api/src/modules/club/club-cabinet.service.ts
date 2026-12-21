@@ -23,6 +23,7 @@ import {
   currentSeason,
   levelForMonths,
 } from "./club-rewards";
+import { CHAIN_ADMIN_HELP } from "./club-chains.messages";
 import { TelegramService } from "./telegram.service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -93,9 +94,18 @@ export class ClubCabinetService {
   }
 
   /** Скільки місяців людина оплатила за весь час: від цього залежить рівень. */
-  private async paidMonths(memberId: string): Promise<number> {
+  /** Оплачені місяці. Якщо прогрес згорів (30 днів без продовження), рахуємо лише нові оплати. */
+  async paidMonths(memberId: string): Promise<number> {
+    const member = await this.prisma.clubMember.findUnique({
+      where: { id: memberId },
+      select: { progressResetAt: true },
+    });
     const payments = await this.prisma.clubPayment.findMany({
-      where: { memberId, status: "paid" },
+      where: {
+        memberId,
+        status: "paid",
+        ...(member?.progressResetAt ? { periodStart: { gte: member.progressResetAt } } : {}),
+      },
       select: { plan: true },
     });
     return payments.reduce((sum, p) => sum + (PLAN_MONTHS[p.plan as ClubPlan] ?? 1), 0);
@@ -112,18 +122,18 @@ export class ClubCabinetService {
     return this.adminIds().includes(String(userId));
   }
 
-  private async notifyAdmins(text: string): Promise<void> {
+  async notifyAdmins(text: string): Promise<void> {
     for (const id of this.adminIds()) {
       await this.telegram.sendMessage(id, text);
     }
   }
 
-  private async getSetting(key: string): Promise<string | null> {
+  async getSetting(key: string): Promise<string | null> {
     const row = await this.prisma.clubSetting.findUnique({ where: { key } });
     return row?.value ?? null;
   }
 
-  private setSetting(key: string, value: string) {
+  setSetting(key: string, value: string) {
     return this.prisma.clubSetting.upsert({
       where: { key },
       create: { key, value },
@@ -527,7 +537,7 @@ export class ClubCabinetService {
   // ---------------------------------------------------------------- бот: команди Ані й Міші
 
   /** Знайти учасника за @username, Telegram id або поштою. */
-  private async findMember(who: string): Promise<ClubMember | null> {
+  async findMember(who: string): Promise<ClubMember | null> {
     const value = who.trim();
     if (/^\d+$/.test(value)) {
       return this.prisma.clubMember.findUnique({ where: { telegramUserId: BigInt(value) } });
@@ -554,7 +564,7 @@ export class ClubCabinetService {
     switch (command) {
       case "/help":
       case "/admin":
-        return ADMIN_HELP;
+        return ADMIN_HELP + CHAIN_ADMIN_HELP;
 
       case "/b": {
         const [who, amountRaw, ...reason] = args;

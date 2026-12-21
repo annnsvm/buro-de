@@ -62,14 +62,21 @@ export const CLUB_MESSAGES = {
   renewed: (paidUntil: Date) =>
     `Оплату отримали, дякую! Клуб продовжено до ${berlinDate(paidUntil)}.`,
 
-  remind3: (paidUntil: Date, renewUrl: string) =>
-    `Привіт! Залишилось 3 дні клубу, доступ до ${berlinDate(paidUntil)}.\n\nПродовжити можна тут, твоя ціна за тобою зберігається:\n${renewUrl}`,
+  /** За 3 дні: що відкриється, якщо продовжити (наступний рівень і його подарунок). */
+  remind3: (
+    paidUntil: Date,
+    renewUrl: string,
+    next: { key: string; gift: string | null } | null,
+  ) =>
+    next
+      ? `Привіт! Твій доступ закінчується через 3 дні, ${berlinDate(paidUntil)}.\n\nПродовжиш, і відкриється рівень ${next.key}${next.gift ? `: ${next.gift}` : ""}. Ціна засновника залишається за тобою 👉 ${renewUrl}`
+      : `Привіт! Залишилось 3 дні клубу, доступ до ${berlinDate(paidUntil)}.\n\nПродовжити можна тут, твоя ціна за тобою зберігається:\n${renewUrl}`,
 
   remind1: (renewUrl: string) =>
-    `Завтра доступ до клубу закінчується. Продовжити:\n${renewUrl}\n\nЯкщо щось не так з клубом, напиши нам на burode452@gmail.com, ми прочитаємо`,
+    `Завтра доступ до клубу закінчується. Продовжити:\n${renewUrl}\n\nЯкщо зараз немає часу, можна поставити клуб на паузу до 30 днів, рівень і брецелі збережуться. Напиши «пауза»`,
 
-  expired: (renewUrl: string) =>
-    `Доступ до клубу закінчився, тому канал поки закритий для тебе. Але ми тебе чекаємо)\n\nПовернутися можна будь-коли, і бот одразу впустить назад:\n${renewUrl}`,
+  expired: (renewUrl: string, levelKey: string, pretzels: number) =>
+    `Доступ до клубу закінчився, тому канал поки закритий для тебе. Твій рівень ${levelKey}${pretzels > 0 ? ` і ${pretzels}🥨` : ""} чекають тебе ще 30 днів)\n\nПовернутися можна будь-коли, і бот одразу впустить назад:\n${renewUrl}`,
 
   winback: (renewUrl: string, founderUntil: Date | null) =>
     founderUntil

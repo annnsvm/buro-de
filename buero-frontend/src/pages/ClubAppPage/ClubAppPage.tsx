@@ -39,6 +39,8 @@ import {
 /** Мінімум того, що нам треба від Telegram.WebApp. */
 type TelegramWebApp = {
   initData: string;
+  /** start_param - вкладка з посилання бота t.me/<бот>?startapp=people. */
+  initDataUnsafe?: { start_param?: string };
   ready: () => void;
   expand: () => void;
   openLink: (url: string) => void;
@@ -164,6 +166,8 @@ const ClubAppPage: React.FC = () => {
         if (!cancelled) {
           setProfile(result);
           setCabinet(extra);
+          const linked = app.initDataUnsafe?.start_param as Tab | undefined;
+          if (extra && linked && TABS.includes(linked)) setTab(linked);
           setState('ready');
         }
       } catch {

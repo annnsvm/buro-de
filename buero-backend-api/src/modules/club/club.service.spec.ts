@@ -181,6 +181,19 @@ function build(
     handleAdminCommand: jest.fn().mockResolvedValue(null),
     rememberReferral: jest.fn().mockResolvedValue(true),
     settleReferral: jest.fn().mockResolvedValue(undefined),
+    paidMonths: jest.fn().mockResolvedValue(1),
+    adminIds: jest.fn(() => (opts.env?.TELEGRAM_ADMIN_IDS ? [opts.env.TELEGRAM_ADMIN_IDS] : [])),
+    isAdmin: jest.fn((id: bigint) => String(id) === opts.env?.TELEGRAM_ADMIN_IDS),
+  };
+  const chains = {
+    run: jest.fn().mockResolvedValue({ rehearsal: 0, broadcast: 0, onboard: 0, renew: 0, season: 0 }),
+    handleCallback: jest.fn().mockResolvedValue(undefined),
+    handleAdminCommand: jest.fn().mockResolvedValue(null),
+    signUpForRehearsal: jest.fn().mockResolvedValue(undefined),
+    startOnboarding: jest.fn().mockResolvedValue(undefined),
+    handlePause: jest.fn().mockResolvedValue(false),
+    forwardToAdmins: jest.fn().mockResolvedValue(undefined),
+    referralReply: jest.fn().mockResolvedValue("ref"),
   };
 
   const service = new ClubService(
@@ -191,8 +204,9 @@ function build(
     mailer as any,
     brevo as any,
     cabinet as any,
+    chains as any,
   );
-  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments, cabinet };
+  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments, cabinet, chains };
 }
 
 describe("ClubService", () => {
@@ -569,8 +583,8 @@ describe("ClubService", () => {
     const first = await service.runDaily(now);
     const second = await service.runDaily(now);
 
-    expect(first).toEqual({ reminded3: 1, reminded1: 1, removed: 1, winback: 1 });
-    expect(second).toEqual({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
+    expect(first).toMatchObject({ reminded3: 1, reminded1: 1, removed: 1, winback: 1 });
+    expect(second).toMatchObject({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
     expect(telegram.removeFromClub).toHaveBeenCalledTimes(1);
     expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(3));
   });

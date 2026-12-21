@@ -5,7 +5,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 /** Скільки чекати на Telegram. Webhook WayForPay не має стояти через чужий сервіс. */
 const TIMEOUT_MS = 8000;
 
-export type InlineButton = { text: string; url: string };
+export type InlineButton =
+  | { text: string; url: string }
+  | { text: string; callback_data: string };
 
 export type WebAppUser = { id: number; first_name?: string; username?: string };
 
@@ -163,6 +165,48 @@ export class TelegramService {
     });
   }
 
+  /** PDF за посиланням: Telegram сам завантажує файл (для sendDocument за URL - лише PDF і ZIP). */
+  sendDocument(
+    chatId: string | number | bigint,
+    url: string,
+    caption?: string,
+  ): Promise<unknown> {
+    return this.call("sendDocument", {
+      chat_id: chatId.toString(),
+      document: url,
+      ...(caption ? { caption } : {}),
+    });
+  }
+
+  /** Копія чужого повідомлення (текст, голосове, кружочок) комусь іншому, без «Переслано від». */
+  copyMessage(
+    chatId: string | number | bigint,
+    fromChatId: string | number | bigint,
+    messageId: number,
+  ): Promise<unknown> {
+    return this.call("copyMessage", {
+      chat_id: chatId.toString(),
+      from_chat_id: fromChatId.toString(),
+      message_id: messageId,
+    });
+  }
+
+  answerCallback(callbackId: string, text?: string): Promise<unknown> {
+    return this.call("answerCallbackQuery", {
+      callback_query_id: callbackId,
+      ...(text ? { text } : {}),
+    });
+  }
+
+  /** Прибрати кнопки під повідомленням, щоб на опитування не відповідали двічі. */
+  clearButtons(chatId: string | number | bigint, messageId: number): Promise<unknown> {
+    return this.call("editMessageReplyMarkup", {
+      chat_id: chatId.toString(),
+      message_id: messageId,
+      reply_markup: { inline_keyboard: [] },
+    });
+  }
+
   sendVideoNote(chatId: string | number | bigint, fileId: string): Promise<unknown> {
     return this.call("sendVideoNote", { chat_id: chatId.toString(), video_note: fileId });
   }
@@ -228,9 +272,10 @@ export class TelegramService {
   }
 
   /** Посилання, що відкриває кабінет (Mini App бота) прямо в Telegram, навіть з каналу. */
-  appStartLink(): string | null {
+  appStartLink(tab?: string): string | null {
     const bot = this.botUsername();
-    return bot ? `https://t.me/${bot}?startapp` : null;
+    if (!bot) return null;
+    return tab ? `https://t.me/${bot}?startapp=${encodeURIComponent(tab)}` : `https://t.me/${bot}?startapp`;
   }
 
   deleteMessage(chatId: string | number, messageId: number): Promise<unknown> {
@@ -307,7 +352,7 @@ export class TelegramService {
     return this.call("setWebhook", {
       url,
       secret_token: secret,
-      allowed_updates: ["message", "chat_join_request", "my_chat_member"],
+      allowed_updates: ["message", "chat_join_request", "my_chat_member", "callback_query"],
     });
   }
 

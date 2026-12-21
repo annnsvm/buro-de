@@ -26,6 +26,8 @@ import {
   paysFounderPrice,
 } from "./club-pricing";
 import { ClubCabinetService } from "./club-cabinet.service";
+import { ClubChainsService } from "./club-chains.service";
+import { LEVELS, LEVEL_GIFTS, levelForMonths } from "./club-rewards";
 import { TelegramService } from "./telegram.service";
 
 export const CLUB_ORDER_PREFIX = "club-";
@@ -113,6 +115,13 @@ export type TelegramUpdate = {
     chat: { id: number; type: string };
     new_chat_member?: { status?: string };
   };
+  /** Натиснули кнопку під повідомленням бота (опитування «чому не продовжив(ла)»). */
+  callback_query?: {
+    id: string;
+    from: TelegramUser;
+    data?: string;
+    message?: { message_id?: number; chat: { id: number } };
+  };
 };
 
 @Injectable()
@@ -127,6 +136,7 @@ export class ClubService {
     private readonly mailer: MailerService,
     private readonly brevo: BrevoService,
     private readonly cabinet: ClubCabinetService,
+    private readonly chains: ClubChainsService,
   ) {}
 
   // ---------------------------------------------------------------- продаж
@@ -563,6 +573,7 @@ export class ClubService {
       else if (update.chat_join_request)
         await this.handleJoinRequest(update.chat_join_request, now);
       else if (update.my_chat_member) await this.handleBotAdded(update.my_chat_member);
+      else if (update.callback_query) await this.chains.handleCallback(update.callback_query);
     } catch (error) {
       this.logger.error(
         `Telegram update failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -608,29 +619,55 @@ export class ClubService {
       return;
     }
     const command = message.text?.trim() ?? "";
+    const fromId = BigInt(message.from.id);
     if (command === "/id") {
       await this.telegram.sendMessage(message.from.id, `Твій Telegram id: ${message.from.id}`);
       return;
     }
+    if (command === "/druh") {
+      await this.telegram.sendMessage(message.from.id, await this.chains.referralReply(fromId, now));
+      return;
+    }
     if (command.startsWith("/") && !command.startsWith("/start")) {
-      const reply = await this.cabinet.handleAdminCommand(BigInt(message.from.id), command, now);
+      const reply =
+        (await this.cabinet.handleAdminCommand(fromId, command, now)) ??
+        (await this.chains.handleAdminCommand(fromId, command, now));
       if (reply) {
         await this.telegram.sendMessage(message.from.id, reply);
         return;
       }
     }
+    /**
+     * Кружочок від Ані чи Міші (або поки адмінів не задано): відповідаємо його id для
+     * привітання. Від усіх інших це відповідь на повідомлення бота, її бачать Аня й Міша.
+     */
     if (message.video_note?.file_id) {
-      await this.telegram.sendMessage(
-        message.from.id,
-        CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
-      );
-      return;
+      const admins = this.cabinet.adminIds();
+      if (!admins.length || this.cabinet.isAdmin(fromId)) {
+        await this.telegram.sendMessage(
+          message.from.id,
+          CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
+        );
+        return;
+      }
     }
     const text = message.text?.trim() ?? "";
-    if (!text.startsWith("/start")) return;
+    if (!text.startsWith("/start")) {
+      if (text && (await this.chains.handlePause(fromId, text, now))) return;
+      if (message.message_id && !text.startsWith("/")) {
+        await this.chains.forwardToAdmins(message.from, message.chat.id, message.message_id);
+      }
+      return;
+    }
 
     const code = text.split(/\s+/)[1];
     const userId = BigInt(message.from.id);
+
+    /** Запис на «Відкриту репетицію»: t.me/<бот>?start=rep (з Instagram і каналу). */
+    if (code === "rep") {
+      await this.chains.signUpForRehearsal(message.from, now);
+      return;
+    }
 
     /** Посилання-запрошення від учасника: t.me/<бот>?start=ref_<id>. */
     if (code?.startsWith("ref_")) {
@@ -767,6 +804,7 @@ export class ClubService {
     if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
       await this.telegram.approveJoinRequest(userId);
       await this.sendPersonalWelcome(userId);
+      await this.chains.startOnboarding(userId, now);
       return;
     }
     await this.telegram.declineJoinRequest(userId);
@@ -810,8 +848,15 @@ export class ClubService {
     reminded1: number;
     removed: number;
     winback: number;
+    chains?: Awaited<ReturnType<ClubChainsService["run"]>>;
   }> {
-    const result = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
+    const result: {
+      reminded3: number;
+      reminded1: number;
+      removed: number;
+      winback: number;
+      chains?: Awaited<ReturnType<ClubChainsService["run"]>>;
+    } = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
     /** ?renew=1 одразу відкриває форму продовження, навіть коли набір закрито. */
     const renewUrl = `${this.clubUrl()}?renew=1`;
     const in3 = new Date(now.getTime() + 3 * DAY_MS);
@@ -822,9 +867,15 @@ export class ClubService {
     });
     for (const member of remind3) {
       if (member.telegramUserId) {
+        const months = await this.cabinet.paidMonths(member.id);
+        const nextLevel = LEVELS[levelForMonths(months + 1) - 1];
+        const next =
+          months + 1 <= LEVELS.length
+            ? { key: nextLevel.key, gift: nextLevel.secret ? null : (LEVEL_GIFTS[nextLevel.level] ?? null) }
+            : null;
         await this.telegram.sendMessage(
           member.telegramUserId,
-          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl),
+          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl, next),
         );
       }
       await this.prisma.clubMember.update({
@@ -854,7 +905,11 @@ export class ClubService {
     for (const member of expired) {
       if (member.telegramUserId) {
         await this.telegram.removeFromClub(member.telegramUserId);
-        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.expired(renewUrl));
+        const months = await this.cabinet.paidMonths(member.id);
+        await this.telegram.sendMessage(
+          member.telegramUserId,
+          CLUB_MESSAGES.expired(renewUrl, LEVELS[levelForMonths(months) - 1].key, member.pretzels),
+        );
       }
       await this.prisma.clubMember.update({
         where: { id: member.id },
@@ -893,6 +948,9 @@ export class ClubService {
       });
       result.winback++;
     }
+
+    /** Ланцюжки: репетиція, онбординг, «чому не продовжив(ла)», сезонний пропуск. */
+    result.chains = await this.chains.run(now);
 
     return result;
   }

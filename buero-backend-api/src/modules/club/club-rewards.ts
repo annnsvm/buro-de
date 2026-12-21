@@ -52,6 +52,17 @@ export const LEVELS = [
   { level: 12, key: "Einheimischer", secret: false },
 ] as const;
 
+/** Подарунки рівнів для бота (у кабінеті ті самі тексти лежать у перекладах). */
+export const LEVEL_GIFTS: Record<number, string> = {
+  1: "шпаргалки клубу і стікерпак Бюрошки",
+  2: "база листів: Jobcenter, Vermieter, Arbeitgeber",
+  3: "міні-курс Міші «Співбесіда німецькою»",
+  4: "розбір твого Lebenslauf від Міші",
+  5: "колесо фортуни: урок, знижка або урок 1 на 1",
+  6: "курс A1 або A2.1 у подарунок",
+  12: "30 хвилин у Zoom з Анею і місце в «Залі слави»",
+};
+
 export const levelForMonths = (months: number): number =>
   Math.max(1, Math.min(LEVELS.length, months));
 
