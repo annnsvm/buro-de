@@ -89,6 +89,8 @@ export type ClubAppProfile = {
   period_start: string | null;
   renew_url: string;
   club_url: string;
+  /** Запис на урок 1 на 1 (Cal.com) зі змінної CLUB_PRIVATE_LESSON_URL. Поки її немає, null. */
+  private_lesson_url: string | null;
 };
 
 type TelegramUser = { id: number; username?: string; first_name?: string; is_bot?: boolean };
@@ -206,6 +208,7 @@ export class ClubService {
       first_name: user.first_name ?? null,
       renew_url: `${this.clubUrl()}?renew=1`,
       club_url: this.clubUrl(),
+      private_lesson_url: this.privateLessonUrl(),
     };
     const member = await this.prisma.clubMember.findUnique({
       where: { telegramUserId: BigInt(user.id) },
@@ -245,6 +248,11 @@ export class ClubService {
       half_lesson_gift: Boolean(half),
       period_start: last?.periodStart?.toISOString() ?? null,
     };
+  }
+
+  private privateLessonUrl(): string | null {
+    const url = this.config.get<string>("CLUB_PRIVATE_LESSON_URL")?.trim();
+    return url && /^https:\/\//.test(url) ? url : null;
   }
 
   private foundersSoFar(): Promise<number> {
@@ -578,7 +586,7 @@ export class ClubService {
       else if (update.chat_join_request)
         await this.handleJoinRequest(update.chat_join_request, now);
       else if (update.my_chat_member) await this.handleBotAdded(update.my_chat_member);
-      else if (update.callback_query) await this.chains.handleCallback(update.callback_query);
+      else if (update.callback_query) await this.handleCallback(update.callback_query, now);
     } catch (error) {
       this.logger.error(
         `Telegram update failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -835,6 +843,24 @@ export class ClubService {
     const fileId = this.config.get<string>("TELEGRAM_WELCOME_VIDEO_NOTE")?.trim();
     if (!fileId) return;
     await this.telegram.sendVideoNote(userId, fileId);
+  }
+
+  /** Кнопки під повідомленнями бота: заявки учасників (адмінам) або опитування з цепочок. */
+  private async handleCallback(
+    query: NonNullable<TelegramUpdate["callback_query"]>,
+    now: Date,
+  ): Promise<void> {
+    if (!query.data?.startsWith("req:")) {
+      await this.chains.handleCallback(query);
+      return;
+    }
+    const reply = await this.cabinet.handleRequestCallback(BigInt(query.from.id), query.data, now);
+    await this.telegram.answerCallback(query.id, reply ? undefined : "Немає доступу");
+    if (!reply) return;
+    if (query.message?.message_id) {
+      await this.telegram.clearButtons(query.message.chat.id, query.message.message_id);
+    }
+    await this.telegram.sendMessage(query.from.id, reply);
   }
 
   /** Бота щойно додали в групу чи канал: назвати id, щоб його було звідки взяти для налаштувань. */

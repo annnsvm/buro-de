@@ -31,6 +31,8 @@ export type ClubAppProfile = {
   period_start?: string | null;
   renew_url: string;
   club_url: string;
+  /** Запис на урок 1 на 1 (Cal.com). Старий сервер поля не дає. */
+  private_lesson_url?: string | null;
 };
 
 export type ClubCheckoutStatus = {
@@ -69,7 +71,15 @@ export type ClubCabinet = {
   level: number;
   level_key: string;
   paid_months: number;
-  levels: { level: number; key: string; secret: boolean; open: boolean; claimed: boolean }[];
+  levels: {
+    level: number;
+    key: string;
+    secret: boolean;
+    open: boolean;
+    claimed: boolean;
+    /** Подарунок уже видано. Старий сервер поля не дає. */
+    received?: boolean;
+  }[];
   route_answers: Record<string, string> | null;
   profile: ClubCabinetProfile;
   history: { amount: number; kind: string; reason: string; at: string }[];
@@ -81,7 +91,14 @@ export type ClubCabinet = {
     status: 'pending' | 'done' | 'rejected';
     at: string;
   }[];
-  mission: { text: string | null; week_key: string; sent: boolean; reward: number };
+  mission: {
+    text: string | null;
+    week_key: string;
+    sent: boolean;
+    /** Стан місії цього тижня. Старий сервер його не дає: тоді судимо за sent. */
+    status?: 'none' | 'pending' | 'done' | 'rejected';
+    reward: number;
+  };
   next_meeting_at: string | null;
   recordings: (string | null)[];
   season: {
@@ -161,10 +178,9 @@ export const clubApi = {
   },
 
   directory: async (initData: string): Promise<ClubDirectoryEntry[]> => {
-    const response = await apiInstance.post<ClubDirectoryEntry[]>(
-      API_ENDPOINTS.club.appDirectory,
-      { init_data: initData },
-    );
+    const response = await apiInstance.post<ClubDirectoryEntry[]>(API_ENDPOINTS.club.appDirectory, {
+      init_data: initData,
+    });
     return response.data;
   },
 

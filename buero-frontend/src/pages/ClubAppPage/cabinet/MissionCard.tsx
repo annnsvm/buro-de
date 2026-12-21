@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Check, Star } from 'lucide-react';
+import { CalendarClock, Check, Hourglass, Star } from 'lucide-react';
 import type { ClubCabinet } from '@/api/clubApi';
 import { BUTTON, CARD, KICKER, formatBerlin } from './styles';
 
@@ -32,6 +32,8 @@ export const MissionCard: React.FC<MissionProps> = ({ mission, fallbackTask, onS
     }
   };
 
+  const status = mission.status ?? (mission.sent ? 'pending' : 'none');
+
   return (
     <section className={`${CARD} relative overflow-hidden`}>
       <div className="flex items-center justify-between gap-3">
@@ -47,12 +49,17 @@ export const MissionCard: React.FC<MissionProps> = ({ mission, fallbackTask, onS
         {mission.text ?? fallbackTask}
       </p>
 
-      {mission.sent ? (
+      {status === 'done' ? (
+        <p className="mt-3 inline-flex items-center gap-2 rounded-2xl bg-[#e6f4ea] px-3 py-2 text-sm font-semibold">
+          <Check size={16} strokeWidth={3} className="text-[#2e7d4f]" aria-hidden />
+          {t('clubCab.mission.done', { reward: mission.reward })}
+        </p>
+      ) : status === 'pending' ? (
         <p className="mt-3 inline-flex items-center gap-2 rounded-2xl bg-[#f5ede8] px-3 py-2 text-sm font-semibold">
-          <Check
+          <Hourglass
             size={16}
-            strokeWidth={3}
-            className="text-[var(--color-accent-primary)]"
+            strokeWidth={2.5}
+            className="shrink-0 text-[var(--color-accent-primary)]"
             aria-hidden
           />
           {t('clubCab.mission.sent', { reward: mission.reward })}
@@ -87,9 +94,16 @@ export const MissionCard: React.FC<MissionProps> = ({ mission, fallbackTask, onS
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} className={`${BUTTON} mt-3`}>
-          {t('clubCab.mission.doneButton')}
-        </button>
+        <>
+          {status === 'rejected' ? (
+            <p className="mt-3 rounded-2xl bg-[#fdecea] px-3 py-2 text-sm font-semibold">
+              {t('clubCab.mission.rejected')}
+            </p>
+          ) : null}
+          <button type="button" onClick={() => setOpen(true)} className={`${BUTTON} mt-3`}>
+            {t(status === 'rejected' ? 'clubCab.mission.again' : 'clubCab.mission.doneButton')}
+          </button>
+        </>
       )}
     </section>
   );
