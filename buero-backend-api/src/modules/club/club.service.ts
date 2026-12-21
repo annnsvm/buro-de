@@ -25,6 +25,10 @@ import {
   nextPeriod,
   paysFounderPrice,
 } from "./club-pricing";
+import { ClubCabinetService } from "./club-cabinet.service";
+import { ClubChainsService } from "./club-chains.service";
+import { MEMBER_HELP } from "./club-help";
+import { LEVELS, LEVEL_GIFTS, levelForMonths } from "./club-rewards";
 import { TelegramService } from "./telegram.service";
 
 export const CLUB_ORDER_PREFIX = "club-";
@@ -40,6 +44,9 @@ export const CLUB_PAYMENT_STATUS = {
 const DEFAULT_SALES_OPEN_AT = "2027-01-05T09:00:00Z";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const berlinDate = (date: Date): string =>
+  new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(date);
 
 export type ClubCheckoutStatus = {
   status: "pending" | "paid" | "failed";
@@ -84,7 +91,7 @@ export type ClubAppProfile = {
   club_url: string;
 };
 
-type TelegramUser = { id: number; username?: string; first_name?: string };
+type TelegramUser = { id: number; username?: string; first_name?: string; is_bot?: boolean };
 
 export type TelegramUpdate = {
   message?: {
@@ -94,6 +101,8 @@ export type TelegramUpdate = {
     text?: string;
     /** Кружочок. Анна пересилає свій боту, щоб отримати його id для привітання. */
     video_note?: { file_id: string };
+    /** Голосове. У коментарях каналу за нього 🥨. */
+    voice?: { file_id: string };
     /** Службові повідомлення групи: хтось зайшов, вийшов, змінили назву, фото чи закріп. */
     new_chat_members?: TelegramUser[];
     left_chat_member?: TelegramUser;
@@ -110,6 +119,13 @@ export type TelegramUpdate = {
     chat: { id: number; type: string };
     new_chat_member?: { status?: string };
   };
+  /** Натиснули кнопку під повідомленням бота (опитування «чому не продовжив(ла)»). */
+  callback_query?: {
+    id: string;
+    from: TelegramUser;
+    data?: string;
+    message?: { message_id?: number; chat: { id: number } };
+  };
 };
 
 @Injectable()
@@ -123,6 +139,8 @@ export class ClubService {
     private readonly telegram: TelegramService,
     private readonly mailer: MailerService,
     private readonly brevo: BrevoService,
+    private readonly cabinet: ClubCabinetService,
+    private readonly chains: ClubChainsService,
   ) {}
 
   // ---------------------------------------------------------------- продаж
@@ -559,6 +577,7 @@ export class ClubService {
       else if (update.chat_join_request)
         await this.handleJoinRequest(update.chat_join_request, now);
       else if (update.my_chat_member) await this.handleBotAdded(update.my_chat_member);
+      else if (update.callback_query) await this.chains.handleCallback(update.callback_query);
     } catch (error) {
       this.logger.error(
         `Telegram update failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -595,19 +614,80 @@ export class ClubService {
     now: Date,
   ): Promise<void> {
     if (await this.hideServiceMessage(message)) return;
-    if (message.chat.type !== "private" || !message.from) return;
-    if (message.video_note?.file_id) {
-      await this.telegram.sendMessage(
-        message.from.id,
-        CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
-      );
+    if (!message.from) return;
+    if (message.chat.type !== "private") {
+      /** Голосове або кружочок у коментарях каналу: брецелі за практику. */
+      if ((message.voice || message.video_note) && !message.from.is_bot) {
+        await this.cabinet.onGroupVoice(BigInt(message.from.id), now);
+      }
       return;
     }
+    const command = message.text?.trim() ?? "";
+    const fromId = BigInt(message.from.id);
+    if (command === "/id") {
+      await this.telegram.sendMessage(message.from.id, `Твій Telegram id: ${message.from.id}`);
+      return;
+    }
+    if (command === "/druh") {
+      await this.telegram.sendMessage(message.from.id, await this.chains.referralReply(fromId, now));
+      return;
+    }
+    if (command.startsWith("/") && !command.startsWith("/start")) {
+      const access = await this.handleAccessCommand(fromId, command, now);
+      if (access) {
+        await this.telegram.sendMessage(message.from.id, access);
+        return;
+      }
+      const reply =
+        (await this.cabinet.handleAdminCommand(fromId, command, now)) ??
+        (await this.chains.handleAdminCommand(fromId, command, now));
+      if (reply) {
+        await this.telegram.sendMessage(message.from.id, reply);
+        return;
+      }
+      if (/^\/(help|admin)(@\w+)?$/i.test(command)) {
+        await this.telegram.sendMessage(message.from.id, MEMBER_HELP);
+        return;
+      }
+    }
+    /**
+     * Кружочок від Ані чи Міші (або поки адмінів не задано): відповідаємо його id для
+     * привітання. Від усіх інших це відповідь на повідомлення бота, її бачать Аня й Міша.
+     */
+    if (message.video_note?.file_id) {
+      const admins = this.cabinet.adminIds();
+      if (!admins.length || this.cabinet.isAdmin(fromId)) {
+        await this.telegram.sendMessage(
+          message.from.id,
+          CLUB_MESSAGES.videoNoteId(message.video_note.file_id),
+        );
+        return;
+      }
+    }
     const text = message.text?.trim() ?? "";
-    if (!text.startsWith("/start")) return;
+    if (!text.startsWith("/start")) {
+      if (text && (await this.chains.handlePause(fromId, text, now))) return;
+      if (message.message_id && !text.startsWith("/")) {
+        await this.chains.forwardToAdmins(message.from, message.chat.id, message.message_id);
+      }
+      return;
+    }
 
     const code = text.split(/\s+/)[1];
     const userId = BigInt(message.from.id);
+
+    /** Запис на «Відкриту репетицію»: t.me/<бот>?start=rep (з Instagram і каналу). */
+    if (code === "rep") {
+      await this.chains.signUpForRehearsal(message.from, now);
+      return;
+    }
+
+    /** Посилання-запрошення від учасника: t.me/<бот>?start=ref_<id>. */
+    if (code?.startsWith("ref_")) {
+      await this.cabinet.rememberReferral(userId, code.slice(4));
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.invited(this.clubUrl()));
+      return;
+    }
 
     if (!code) {
       const member = await this.prisma.clubMember.findUnique({
@@ -657,7 +737,10 @@ export class ClubService {
       }
     }
 
-    await this.greetMember(member, userId, now);
+    /** Якщо людину запросив учасник: їй +7 днів, йому брецелі. */
+    await this.cabinet.settleReferral(member.id, userId, now);
+    const fresh = await this.prisma.clubMember.findUnique({ where: { id: member.id } });
+    await this.greetMember(fresh ?? member, userId, now);
   }
 
   /**
@@ -734,6 +817,7 @@ export class ClubService {
     if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
       await this.telegram.approveJoinRequest(userId);
       await this.sendPersonalWelcome(userId);
+      await this.chains.startOnboarding(userId, now);
       return;
     }
     await this.telegram.declineJoinRequest(userId);
@@ -777,8 +861,15 @@ export class ClubService {
     reminded1: number;
     removed: number;
     winback: number;
+    chains?: Awaited<ReturnType<ClubChainsService["run"]>>;
   }> {
-    const result = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
+    const result: {
+      reminded3: number;
+      reminded1: number;
+      removed: number;
+      winback: number;
+      chains?: Awaited<ReturnType<ClubChainsService["run"]>>;
+    } = { reminded3: 0, reminded1: 0, removed: 0, winback: 0 };
     /** ?renew=1 одразу відкриває форму продовження, навіть коли набір закрито. */
     const renewUrl = `${this.clubUrl()}?renew=1`;
     const in3 = new Date(now.getTime() + 3 * DAY_MS);
@@ -789,9 +880,15 @@ export class ClubService {
     });
     for (const member of remind3) {
       if (member.telegramUserId) {
+        const months = await this.cabinet.paidMonths(member.id);
+        const nextLevel = LEVELS[levelForMonths(months + 1) - 1];
+        const next =
+          months + 1 <= LEVELS.length
+            ? { key: nextLevel.key, gift: nextLevel.secret ? null : (LEVEL_GIFTS[nextLevel.level] ?? null) }
+            : null;
         await this.telegram.sendMessage(
           member.telegramUserId,
-          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl),
+          CLUB_MESSAGES.remind3(member.paidUntil!, renewUrl, next),
         );
       }
       await this.prisma.clubMember.update({
@@ -821,7 +918,11 @@ export class ClubService {
     for (const member of expired) {
       if (member.telegramUserId) {
         await this.telegram.removeFromClub(member.telegramUserId);
-        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.expired(renewUrl));
+        const months = await this.cabinet.paidMonths(member.id);
+        await this.telegram.sendMessage(
+          member.telegramUserId,
+          CLUB_MESSAGES.expired(renewUrl, LEVELS[levelForMonths(months) - 1].key, member.pretzels),
+        );
       }
       await this.prisma.clubMember.update({
         where: { id: member.id },
@@ -861,7 +962,94 @@ export class ClubService {
       result.winback++;
     }
 
+    /** Ланцюжки: репетиція, онбординг, «чому не продовжив(ла)», сезонний пропуск. */
+    result.chains = await this.chains.run(now);
+
     return result;
+  }
+
+  // ---------------------------------------------------------------- доступ вручну
+
+  /**
+   * Аня видає, продовжує чи забирає доступ без оплати (подарунок, бартер, свої люди):
+   * /dostup olya@gmail.com 30, /dostup @olya 3m, /zabraty @olya, /khto @olya.
+   * Null - не адмін або не ця команда.
+   */
+  async handleAccessCommand(userId: bigint, text: string, now = new Date()): Promise<string | null> {
+    if (!this.cabinet.isAdmin(userId)) return null;
+    const [raw, who, period] = text.trim().split(/\s+/);
+    const command = raw.toLowerCase().replace(/@.*$/, "");
+    if (!["/dostup", "/zabraty", "/khto"].includes(command)) return null;
+    if (!who) {
+      return command === "/dostup"
+        ? "Формат: /dostup пошта 30 (днів) або /dostup @нік 3m (місяці)"
+        : `Формат: ${command} @нік або пошта`;
+    }
+
+    let member = await this.cabinet.findMember(who);
+    const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who);
+
+    if (command === "/khto") {
+      if (!member) return `Не знайшла ${who}`;
+      const active = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
+      return [
+        `${member.email}${member.telegramUsername ? `, @${member.telegramUsername}` : ""}`,
+        active ? `Доступ до ${berlinDate(member.paidUntil!)}` : "Доступу зараз немає",
+        member.telegramUserId ? "Telegram прив'язаний" : "Telegram ще не прив'язаний",
+        member.founder ? "Засновник" : "",
+        `Брецелі: ${member.pretzels}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    if (command === "/zabraty") {
+      if (!member) return `Не знайшла ${who}`;
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { paidUntil: now, removedAt: now },
+      });
+      if (member.telegramUserId) await this.telegram.removeFromClub(member.telegramUserId);
+      await this.syncBrevo(member.email, { active: false, paidUntil: now, plan: null, founder: member.founder });
+      return `Доступ ${who} закрито${member.telegramUserId ? ", з каналу прибрано" : ""}. Людині нічого не писала`;
+    }
+
+    /** /dostup: 30 = днів, 3m = місяців (по 30 днів). */
+    const match = period?.match(/^(\d{1,3})(m|м)?$/i);
+    const days = match ? Number(match[1]) * (match[2] ? 30 : 1) : 0;
+    if (!days || days > 731) return "Формат: /dostup пошта 30 (днів) або /dostup @нік 3m (місяці)";
+
+    if (!member) {
+      if (!isEmail) return `Не знайшла ${who}. Для нової людини вкажи пошту: /dostup olya@gmail.com 30`;
+      member = await this.prisma.clubMember.create({
+        data: { email: who.toLowerCase(), joinCode: this.newJoinCode() },
+      });
+    }
+    const wasActive = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
+    const base = wasActive ? member.paidUntil!.getTime() : now.getTime();
+    const until = new Date(base + days * DAY_MS);
+    await this.prisma.clubMember.update({
+      where: { id: member.id },
+      data: {
+        paidUntil: until,
+        reminder3SentAt: null,
+        reminder1SentAt: null,
+        removedAt: null,
+        winbackSentAt: null,
+      },
+    });
+    await this.syncBrevo(member.email, { active: true, paidUntil: until, plan: null, founder: member.founder });
+
+    if (member.telegramUserId) {
+      if (wasActive) {
+        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.giftExtended(until));
+      } else {
+        await this.sendJoinLink(member.telegramUserId, until);
+      }
+      return `Готово: ${who} у клубі до ${berlinDate(until)}. Бот уже написав людині${wasActive ? "" : " і дав посилання в канал"}`;
+    }
+    const link = this.telegram.startLink(member.joinCode);
+    return `Готово: ${who} у клубі до ${berlinDate(until)}.\n\nПерешли людині цей текст:\n\n${CLUB_MESSAGES.giftInvite(link ?? this.clubUrl())}`;
   }
 
   // ---------------------------------------------------------------- допоміжне

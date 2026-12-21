@@ -12,6 +12,7 @@ import { ConfigService } from "@nestjs/config";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { SkipThrottle } from "@nestjs/throttler";
 import { ClubService, type TelegramUpdate } from "./club.service";
+import { ADMIN_COMMANDS, MEMBER_COMMANDS } from "./club-help";
 import { TelegramService } from "./telegram.service";
 
 @SkipThrottle()
@@ -40,6 +41,12 @@ export class TelegramController implements OnApplicationBootstrap {
     if (ok) this.logger.log("Telegram webhook is set");
     const menu = await this.telegram.setMenuButton(this.club.appUrl());
     if (menu) this.logger.log("Telegram menu button is set");
+    /** Меню «/»: учасникам коротке, Ані й Міші повне. */
+    await this.telegram.setCommands(MEMBER_COMMANDS);
+    const admins = (this.config.get<string>("TELEGRAM_ADMIN_IDS") ?? "")
+      .split(/[\s,]+/)
+      .filter(Boolean);
+    for (const id of admins) await this.telegram.setCommands(ADMIN_COMMANDS, id);
   }
 
   @Post("webhook")

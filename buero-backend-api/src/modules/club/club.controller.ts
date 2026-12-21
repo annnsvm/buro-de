@@ -8,17 +8,24 @@ import {
 } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
+import { ClubCabinetService } from "./club-cabinet.service";
 import { ClubService } from "./club.service";
 import {
   ClubAppDto,
   ClubCheckoutDto,
   ClubCheckoutStatusDto,
+  ClubProfileDto,
+  ClubRequestDto,
+  ClubRouteDto,
 } from "./dto/club-checkout.dto";
 
 @ApiTags("club")
 @Controller("club")
 export class ClubController {
-  constructor(private readonly club: ClubService) {}
+  constructor(
+    private readonly club: ClubService,
+    private readonly cabinet: ClubCabinetService,
+  ) {}
 
   @Get("offer")
   @ApiOperation({
@@ -68,6 +75,53 @@ export class ClubController {
   @ApiResponse({ status: 401, description: "initData is not signed by our bot or is too old" })
   appMe(@Body() dto: ClubAppDto) {
     return this.club.getAppProfile(dto.init_data);
+  }
+
+  @Post("app/cabinet")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Club cabinet v3",
+    description:
+      "Pretzels, ladder, level, mission of the week, season progress, shop, rating, referral link.",
+  })
+  appCabinet(@Body() dto: ClubAppDto) {
+    return this.cabinet.getCabinet(dto.init_data);
+  }
+
+  @Post("app/route")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: "Save the route test answers" })
+  appRoute(@Body() dto: ClubRouteDto) {
+    return this.cabinet.saveRoute(dto.init_data, dto.answers);
+  }
+
+  @Post("app/profile")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: "Save the Who's who questionnaire" })
+  appProfile(@Body() dto: ClubProfileDto) {
+    return this.cabinet.saveProfile(dto.init_data, dto.profile);
+  }
+
+  @Post("app/directory")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: "Who's who: members who chose to be shown" })
+  appDirectory(@Body() dto: ClubAppDto) {
+    return this.cabinet.directory(dto.init_data);
+  }
+
+  @Post("app/request")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Send a mission report, a shop exchange or a level gift claim",
+    description: "Anna or Misha confirm it in the bot with /ok <number>.",
+  })
+  appRequest(@Body() dto: ClubRequestDto) {
+    return this.cabinet.createRequest(dto.init_data, dto);
   }
 
   /** Щоденна перевірка: нагадування, видалення, повернення. Запускає розклад у GitHub Actions. */

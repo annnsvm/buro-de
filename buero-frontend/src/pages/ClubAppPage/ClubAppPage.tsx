@@ -1,7 +1,31 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Check, GraduationCap, Lock, X } from 'lucide-react';
-import { clubApi, type ClubAppProfile } from '@/api/clubApi';
+import {
+  ArrowRight,
+  Check,
+  FolderOpen,
+  GraduationCap,
+  House,
+  Lock,
+  PlayCircle,
+  Route,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  clubApi,
+  type ClubAppProfile,
+  type ClubCabinet,
+  type ClubCabinetProfile,
+  type ClubRequestType,
+} from '@/api/clubApi';
+import type { ClubRouteAnswers } from '@/helpers/clubRoute';
+import RouteTest from './cabinet/RouteTest';
+import { MeetingCard, MissionCard } from './cabinet/MissionCard';
+import { Ladder, SeasonPass } from './cabinet/SeasonExtras';
+import PeopleTab from './cabinet/PeopleTab';
+import PretzelsTab from './cabinet/PretzelsTab';
+import { SectionTitle } from './cabinet/ui';
 import { getCoursePath } from '@/helpers/routes';
 import {
   CLUB_BONUSES,
@@ -15,9 +39,12 @@ import {
 /** Мінімум того, що нам треба від Telegram.WebApp. */
 type TelegramWebApp = {
   initData: string;
+  /** start_param - вкладка з посилання бота t.me/<бот>?startapp=people. */
+  initDataUnsafe?: { start_param?: string };
   ready: () => void;
   expand: () => void;
   openLink: (url: string) => void;
+  openTelegramLink?: (url: string) => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
 };
@@ -31,6 +58,9 @@ declare global {
 const TELEGRAM_SCRIPT = 'https://telegram.org/js/telegram-web-app.js';
 const SITE = 'https://www.buro-de.com';
 const DONE_KEY = 'club_app_done_weeks';
+const TAB_KEY = 'club_app_tab';
+const TABS = ['home', 'season', 'people', 'library', 'pretzels'] as const;
+type Tab = (typeof TABS)[number];
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const loadTelegram = (): Promise<TelegramWebApp | null> =>
@@ -77,6 +107,32 @@ const ClubAppPage: React.FC = () => {
   const [now] = useState(() => Date.now());
   /** Відкрита шторка: тиждень (week1…) або плитка бібліотеки. */
   const [sheet, setSheet] = useState<string | null>(null);
+  /** Кабінет v3: брецелі, рівні, місія. Якщо сервер ще старий, лишаються старі розділи. */
+  const [cabinet, setCabinet] = useState<ClubCabinet | null>(null);
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = sessionStorage.getItem(TAB_KEY) as Tab | null;
+    return saved && TABS.includes(saved) ? saved : 'home';
+  });
+
+  const chooseTab = (next: Tab) => {
+    setTab(next);
+    sessionStorage.setItem(TAB_KEY, next);
+    window.scrollTo({ top: 0 });
+  };
+
+  const reloadCabinet = useCallback(async () => {
+    if (!webApp?.initData) return;
+    try {
+      setCabinet(await clubApi.getCabinet(webApp.initData));
+    } catch {
+      void 0;
+    }
+  }, [webApp]);
+
+  const loadDirectory = useCallback(
+    () => (webApp?.initData ? clubApi.directory(webApp.initData) : Promise.resolve([])),
+    [webApp],
+  );
 
   useEffect(() => {
     if (!sheet) return;
@@ -102,8 +158,16 @@ const ClubAppPage: React.FC = () => {
       setWebApp(app);
       try {
         const result = await clubApi.getAppProfile(app.initData);
+        /** Кабінет v3 вантажимо разом: якщо сервер ще старий, лишаються старі розділи. */
+        const extra =
+          result.status === 'unknown'
+            ? null
+            : await clubApi.getCabinet(app.initData).catch(() => null);
         if (!cancelled) {
           setProfile(result);
+          setCabinet(extra);
+          const linked = app.initDataUnsafe?.start_param as Tab | undefined;
+          if (extra && linked && TABS.includes(linked)) setTab(linked);
           setState('ready');
         }
       } catch {
@@ -119,6 +183,32 @@ const ClubAppPage: React.FC = () => {
     const absolute = url.startsWith('http') ? url : `${SITE}${url}`;
     if (webApp) webApp.openLink(absolute);
     else window.open(absolute, '_blank', 'noopener');
+  };
+
+  /** Посилання t.me відкриваємо всередині Telegram, а не в браузері. */
+  const openTelegram = (url: string) => {
+    if (webApp?.openTelegramLink) webApp.openTelegramLink(url);
+    else open(url);
+  };
+
+  const share = (url: string, text: string) =>
+    openTelegram(
+      `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+    );
+
+  const initData = webApp?.initData ?? '';
+  const saveRoute = async (answers: ClubRouteAnswers) => {
+    await clubApi.saveRoute(initData, answers);
+    await reloadCabinet();
+  };
+  const saveProfile = async (next: ClubCabinetProfile) => {
+    await clubApi.saveProfile(initData, next);
+    await reloadCabinet();
+  };
+  const sendRequest = async (type: ClubRequestType, item?: string, text?: string) => {
+    const result = await clubApi.request(initData, { type, item, text });
+    await reloadCabinet();
+    return result.number;
   };
 
   const currentWeek = useMemo(() => {
@@ -266,7 +356,7 @@ const ClubAppPage: React.FC = () => {
 
   return (
     <main
-      className="relative min-h-screen overflow-hidden bg-[#fffcfa] pb-12 text-[var(--color-cod-gray-base)]"
+      className="relative min-h-screen overflow-hidden bg-[#fffcfa] pb-28 text-[var(--color-cod-gray-base)]"
       style={{
         backgroundImage:
           'linear-gradient(rgba(10,10,10,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(10,10,10,0.05) 1px, transparent 1px)',
@@ -281,213 +371,357 @@ const ClubAppPage: React.FC = () => {
       </div>
 
       <div className="relative mx-auto flex max-w-md flex-col gap-6 px-4 pt-4">
-        {/* Статус */}
-        <section
-          className={`${card} relative overflow-hidden text-white shadow-[0_18px_40px_-20px_rgba(10,10,10,0.6)]`}
-        >
-          <img
-            src="/images/club/buroschka-lean.webp"
-            alt=""
-            width={480}
-            height={474}
-            className="pointer-events-none absolute -right-3 -bottom-6 h-32 w-32 object-contain opacity-95"
-          />
-          <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
-            Büro.de Klub
-          </p>
-          <h1 className="mt-2 pr-24 text-2xl leading-tight font-bold">
-            {profile.first_name
-              ? t('clubApp.hello', { name: profile.first_name })
-              : t('clubApp.helloNoName')}
-          </h1>
-          {profile.founder ? (
-            <span className="mt-2 inline-flex rounded-full bg-[var(--color-accent-primary)]/20 px-3 py-1 text-xs font-semibold text-[var(--color-accent-primary)]">
-              {t('clubApp.founder')}
-            </span>
-          ) : null}
+        {tab === 'home' ? (
+          <>
+            {/* Статус */}
+            <section
+              className={`${card} relative overflow-hidden text-white shadow-[0_18px_40px_-20px_rgba(10,10,10,0.6)]`}
+            >
+              <img
+                src="/images/club/buroschka-lean.webp"
+                alt=""
+                width={480}
+                height={474}
+                className="pointer-events-none absolute -right-3 -bottom-6 h-32 w-32 object-contain opacity-95"
+              />
+              <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
+                Büro.de Klub
+              </p>
+              <h1 className="mt-2 pr-24 text-2xl leading-tight font-bold">
+                {profile.first_name
+                  ? t('clubApp.hello', { name: profile.first_name })
+                  : t('clubApp.helloNoName')}
+              </h1>
+              <div className="mt-2 flex flex-wrap gap-1.5 pr-24">
+                {cabinet ? (
+                  <>
+                    <span className="inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold text-[var(--color-cod-gray-base)]">
+                      {cabinet.level_key}
+                    </span>
+                    <span className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/80">
+                      {t('clubCab.levelOf', { level: cabinet.level })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => chooseTab('pretzels')}
+                      className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white"
+                    >
+                      {cabinet.pretzels} 🥨
+                    </button>
+                  </>
+                ) : null}
+                {profile.founder ? (
+                  <span className="inline-flex rounded-full bg-[var(--color-accent-primary)]/20 px-3 py-1 text-xs font-semibold text-[var(--color-accent-primary)]">
+                    {t('clubApp.founder')}
+                  </span>
+                ) : null}
+              </div>
 
-          {/* Скільки лишилось до кінця доступу */}
-          <div className="relative mt-4">
-            {expired ? (
-              <p className="pr-24 text-sm text-white/75">{t('clubApp.expired')}</p>
-            ) : daysLeft !== null ? (
+              {/* Скільки лишилось до кінця доступу */}
+              <div className="relative mt-4">
+                {expired ? (
+                  <p className="pr-24 text-sm text-white/75">{t('clubApp.expired')}</p>
+                ) : daysLeft !== null ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 pr-24">
+                      <p className="text-base font-bold">
+                        {daysLeft <= 0
+                          ? t('clubApp.lastDay')
+                          : t('clubApp.daysLeft', { count: daysLeft })}
+                      </p>
+                    </div>
+                    <div
+                      className="mt-2 h-2.5 w-[calc(100%-6rem)] overflow-hidden rounded-full bg-white/10"
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(leftShare * 100)}
+                    >
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[var(--color-accent-primary)] to-[#ffb08f]"
+                        style={{ width: `${Math.max(4, leftShare * 100)}%` }}
+                      />
+                    </div>
+                    <p className="mt-1.5 pr-24 text-xs text-white/55">
+                      {profile.paid_until
+                        ? t('clubApp.untilShort', {
+                            date: formatBerlinDate(profile.paid_until, locale),
+                          })
+                        : null}
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            </section>
+
+            {cabinet ? (
               <>
-                <div className="flex items-baseline justify-between gap-3 pr-24">
-                  <p className="text-base font-bold">
-                    {daysLeft <= 0
-                      ? t('clubApp.lastDay')
-                      : t('clubApp.daysLeft', { count: daysLeft })}
-                  </p>
-                </div>
-                <div
-                  className="mt-2 h-2.5 w-[calc(100%-6rem)] overflow-hidden rounded-full bg-white/10"
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(leftShare * 100)}
-                >
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[var(--color-accent-primary)] to-[#ffb08f]"
-                    style={{ width: `${Math.max(4, leftShare * 100)}%` }}
+                <RouteTest answers={cabinet.route_answers} onSave={saveRoute} open={open} />
+                {!expired ? (
+                  <MissionCard
+                    mission={cabinet.mission}
+                    fallbackTask={t(`clubApp.${current.key}.task`)}
+                    onSend={async (text) => {
+                      await sendRequest('mission', undefined, text);
+                    }}
                   />
-                </div>
-                <p className="mt-1.5 pr-24 text-xs text-white/55">
-                  {profile.paid_until
-                    ? t('clubApp.untilShort', {
-                        date: formatBerlinDate(profile.paid_until, locale),
-                      })
-                    : null}
-                </p>
+                ) : null}
+                <MeetingCard at={cabinet.next_meeting_at} />
               </>
             ) : null}
-          </div>
-        </section>
+          </>
+        ) : null}
 
-        {/* Шлях: поточний тиждень великою карткою */}
-        <section>
-          <div className="mb-3 flex items-end justify-between gap-3 px-1">
-            <h2 className="font-[family-name:var(--font-heading)] text-xl leading-tight font-semibold">
-              {t('clubApp.pathTitle')}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSheet(current.key)}
-            className="group block w-full overflow-hidden rounded-[28px] border border-black/10 bg-white text-left shadow-[0_20px_40px_-24px_rgba(231,110,80,0.7)]"
-          >
-            <div className="relative aspect-video">
-              <img
-                src={current.image}
-                alt=""
-                width={960}
-                height={540}
-                className="h-full w-full object-cover"
-              />
-              <span className="absolute top-3 left-3 rounded-full bg-[var(--color-cod-gray-base)] px-3 py-1 text-[11px] font-bold tracking-[0.08em] text-white uppercase">
-                {t('clubApp.nowWeek', { number: currentWeek })}
-              </span>
-              <span className="absolute right-3 bottom-2 -rotate-3 rounded-lg bg-white/90 px-2.5 py-0.5 font-[family-name:var(--font-hand)] text-2xl text-[var(--color-accent-primary)]">
-                {current.phrase}
-              </span>
-            </div>
-            <div className="p-4">
-              <p className="text-lg leading-snug font-bold">{t(`clubApp.${current.key}.title`)}</p>
-              <p className="mt-1 text-sm text-black/60">{t(`clubApp.${current.key}.task`)}</p>
-              <div className="mt-3 flex items-center gap-3">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#f5ede8]">
-                  <div
-                    className="h-full rounded-full bg-[var(--color-accent-primary)]"
-                    style={{ width: `${(doneCount / CLUB_PATH_WEEKS.length) * 100}%` }}
-                  />
+        {tab === 'season' || (!cabinet && tab === 'home') ? (
+          <>
+            {/* Шлях: поточний тиждень великою карткою */}
+            <section>
+              {cabinet ? (
+                <div className="mb-4 rounded-3xl bg-[var(--color-cod-gray-base)] p-5 text-white">
+                  <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
+                    Büro.de Klub
+                  </p>
+                  <h1 className="mt-1 font-[family-name:var(--font-heading)] text-2xl leading-tight font-bold">
+                    {t('clubCab.season.title', { n: cabinet.season.number })}
+                  </h1>
+                  <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+                    <span className="text-white/75">
+                      {cabinet.season.week === 0
+                        ? t('clubCab.season.notStarted')
+                        : cabinet.season.week > 4
+                          ? t('clubCab.season.finale')
+                          : t('clubCab.season.weekOf', { week: cabinet.season.week })}
+                    </span>
+                    <span className="rounded-full bg-white/10 px-3 py-1 font-bold">
+                      {t('clubCab.season.counter', { done: doneCount, total: 5 })}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex gap-1.5" aria-hidden>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <span
+                        key={n}
+                        className={`h-1.5 flex-1 rounded-full ${n <= doneCount ? 'bg-[var(--color-accent-primary)]' : 'bg-white/15'}`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <span className="shrink-0 text-xs font-semibold text-black/55">
-                  {t('clubApp.progress', { done: doneCount, total: CLUB_PATH_WEEKS.length })}
-                </span>
-              </div>
-              <span className={`${button} mt-4`}>
-                {t('clubApp.openWeek')}
-                <ArrowRight size={18} aria-hidden />
-              </span>
-            </div>
-          </button>
+              ) : (
+                <SectionTitle>{t('clubApp.pathTitle')}</SectionTitle>
+              )}
+              <button
+                type="button"
+                onClick={() => setSheet(current.key)}
+                className="group block w-full overflow-hidden rounded-[28px] border border-black/10 bg-white text-left shadow-[0_20px_40px_-24px_rgba(231,110,80,0.7)]"
+              >
+                <div className="relative aspect-video">
+                  <img
+                    src={current.image}
+                    alt=""
+                    width={960}
+                    height={540}
+                    className="h-full w-full object-cover"
+                  />
+                  <span className="absolute top-3 left-3 rounded-full bg-[var(--color-cod-gray-base)] px-3 py-1 text-[11px] font-bold tracking-[0.08em] text-white uppercase">
+                    {t('clubApp.nowWeek', { number: currentWeek })}
+                  </span>
+                  <span className="absolute right-3 bottom-2 -rotate-3 rounded-lg bg-white/90 px-2.5 py-0.5 font-[family-name:var(--font-hand)] text-2xl text-[var(--color-accent-primary)]">
+                    {current.phrase}
+                  </span>
+                </div>
+                <div className="p-4">
+                  <p className="text-lg leading-snug font-bold">
+                    {t(`clubApp.${current.key}.title`)}
+                  </p>
+                  <p className="mt-1 text-sm text-black/60">{t(`clubApp.${current.key}.task`)}</p>
+                  <div className="mt-3 flex items-center gap-3">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#f5ede8]">
+                      <div
+                        className="h-full rounded-full bg-[var(--color-accent-primary)]"
+                        style={{ width: `${(doneCount / CLUB_PATH_WEEKS.length) * 100}%` }}
+                      />
+                    </div>
+                    <span className="shrink-0 text-xs font-semibold text-black/55">
+                      {t('clubApp.progress', { done: doneCount, total: CLUB_PATH_WEEKS.length })}
+                    </span>
+                  </div>
+                  <span className={`${button} mt-4`}>
+                    {t('clubApp.openWeek')}
+                    <ArrowRight size={18} aria-hidden />
+                  </span>
+                </div>
+              </button>
 
-          {/* Усі тижні: картки-картинки */}
-          <p className="mt-4 mb-2 px-1 text-sm text-black/55">{t('clubApp.pathHint')}</p>
-          <ol className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
-            {CLUB_PATH_WEEKS.map((week, index) => {
-              const number = index + 1;
-              const locked = number > currentWeek;
-              const isDone = done.includes(week.key);
+              {/* Усі тижні: картки-картинки */}
+              <p className="mt-4 mb-2 px-1 text-sm text-black/55">{t('clubApp.pathHint')}</p>
+              <ol className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+                {CLUB_PATH_WEEKS.map((week, index) => {
+                  const number = index + 1;
+                  const locked = number > currentWeek;
+                  const isDone = done.includes(week.key);
+                  return (
+                    <li key={week.key} className="w-[62%] shrink-0 snap-start">
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => setSheet(week.key)}
+                        className={`block w-full overflow-hidden rounded-3xl border bg-white text-left ${
+                          number === currentWeek
+                            ? 'border-[var(--color-accent-primary)]'
+                            : 'border-black/10'
+                        }`}
+                      >
+                        <div className="relative aspect-video">
+                          <img
+                            src={week.image}
+                            alt=""
+                            width={960}
+                            height={540}
+                            loading="lazy"
+                            className={`h-full w-full object-cover ${locked ? 'scale-110 blur-md' : ''}`}
+                          />
+                          <span className="absolute top-2 left-2 flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold shadow">
+                            {number}
+                          </span>
+                          {isDone ? (
+                            <span className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent-primary)] text-white shadow">
+                              <Check size={16} strokeWidth={3} aria-label={t('clubApp.done')} />
+                            </span>
+                          ) : null}
+                          {locked ? (
+                            <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white/30 text-xs font-semibold text-black/70">
+                              <Lock size={20} aria-label={t('clubApp.locked')} />
+                              {t('clubApp.opensIn', { days: daysUntilWeek(number) })}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="px-3 py-2.5">
+                          <p className="text-[11px] font-semibold text-black/45 uppercase">
+                            {t('clubApp.week', { number })}
+                          </p>
+                          <p className="text-sm leading-snug font-semibold">
+                            {t(`clubApp.${week.key}.title`)}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+            {cabinet ? (
+              <>
+                <Ladder
+                  step={cabinet.ladder_step}
+                  rewards={cabinet.ladder_rewards}
+                  missionReward={cabinet.mission.reward}
+                />
+                <SeasonPass pass={cabinet.season.pass} />
+              </>
+            ) : null}
+          </>
+        ) : null}
+
+        {tab === 'people' && cabinet ? (
+          <PeopleTab
+            profile={cabinet.profile}
+            firstName={profile.first_name}
+            loadDirectory={loadDirectory}
+            onSaveProfile={saveProfile}
+            openTelegram={openTelegram}
+          />
+        ) : null}
+
+        {tab === 'pretzels' && cabinet ? (
+          <PretzelsTab
+            cabinet={cabinet}
+            onRequest={(type, item) => sendRequest(type, item)}
+            share={share}
+          />
+        ) : null}
+
+        {tab === 'library' || (!cabinet && tab === 'home') ? (
+          /* Бібліотека: плитки-папки */
+          <section>
+            <h2 className="mb-3 px-1 font-[family-name:var(--font-heading)] text-xl font-semibold">
+              {t('clubApp.libraryTitle')}
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              {tiles.map((tile) => (
+                <button
+                  key={tile.key}
+                  type="button"
+                  onClick={() => setSheet(tile.key)}
+                  className="relative pt-3 text-left"
+                >
+                  {/* Вушко папки */}
+                  <span
+                    aria-hidden
+                    className={`absolute top-0 left-0 h-5 w-16 rounded-t-xl bg-gradient-to-b ${tile.tone}`}
+                  />
+                  <span
+                    className={`relative block overflow-hidden rounded-2xl rounded-tl-none border border-black/5 bg-gradient-to-br shadow-[0_12px_24px_-18px_rgba(10,10,10,0.5)] ${tile.tone}`}
+                  >
+                    <img
+                      src={tile.image}
+                      alt=""
+                      width={640}
+                      height={480}
+                      loading="lazy"
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                    <span className="block px-3 pt-2 pb-3">
+                      <span className="block text-base leading-tight font-bold">{tile.title}</span>
+                      <span className="mt-0.5 block text-xs text-black/55">{tile.hint}</span>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      {/* Нижнє меню, як у кабінеті Кэш'ю */}
+      {cabinet ? (
+        <nav
+          aria-label="Büro.de Klub"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-[#fffcfa]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        >
+          <ul className="mx-auto grid max-w-md grid-cols-5">
+            {TABS.map((key) => {
+              const Icon = {
+                home: House,
+                season: Route,
+                people: Users,
+                library: FolderOpen,
+                pretzels: null,
+              }[key];
+              const active = tab === key;
               return (
-                <li key={week.key} className="w-[62%] shrink-0 snap-start">
+                <li key={key}>
                   <button
                     type="button"
-                    disabled={locked}
-                    onClick={() => setSheet(week.key)}
-                    className={`block w-full overflow-hidden rounded-3xl border bg-white text-left ${
-                      number === currentWeek
-                        ? 'border-[var(--color-accent-primary)]'
-                        : 'border-black/10'
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => chooseTab(key)}
+                    className={`flex w-full flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${
+                      active ? 'text-[var(--color-accent-primary)]' : 'text-black/50'
                     }`}
                   >
-                    <div className="relative aspect-video">
-                      <img
-                        src={week.image}
-                        alt=""
-                        width={960}
-                        height={540}
-                        loading="lazy"
-                        className={`h-full w-full object-cover ${locked ? 'scale-110 blur-md' : ''}`}
-                      />
-                      <span className="absolute top-2 left-2 flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold shadow">
-                        {number}
+                    {Icon ? (
+                      <Icon size={22} strokeWidth={active ? 2.5 : 2} aria-hidden />
+                    ) : (
+                      <span aria-hidden className="text-[20px] leading-[22px]">
+                        🥨
                       </span>
-                      {isDone ? (
-                        <span className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent-primary)] text-white shadow">
-                          <Check size={16} strokeWidth={3} aria-label={t('clubApp.done')} />
-                        </span>
-                      ) : null}
-                      {locked ? (
-                        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-white/30 text-xs font-semibold text-black/70">
-                          <Lock size={20} aria-label={t('clubApp.locked')} />
-                          {t('clubApp.opensIn', { days: daysUntilWeek(number) })}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="px-3 py-2.5">
-                      <p className="text-[11px] font-semibold text-black/45 uppercase">
-                        {t('clubApp.week', { number })}
-                      </p>
-                      <p className="text-sm leading-snug font-semibold">
-                        {t(`clubApp.${week.key}.title`)}
-                      </p>
-                    </div>
+                    )}
+                    {t(`clubCab.tabs.${key}`)}
                   </button>
                 </li>
               );
             })}
-          </ol>
-        </section>
-
-        {/* Бібліотека: плитки-папки */}
-        <section>
-          <h2 className="mb-3 px-1 font-[family-name:var(--font-heading)] text-xl font-semibold">
-            {t('clubApp.libraryTitle')}
-          </h2>
-          <div className="grid grid-cols-2 gap-3">
-            {tiles.map((tile) => (
-              <button
-                key={tile.key}
-                type="button"
-                onClick={() => setSheet(tile.key)}
-                className="relative pt-3 text-left"
-              >
-                {/* Вушко папки */}
-                <span
-                  aria-hidden
-                  className={`absolute top-0 left-0 h-5 w-16 rounded-t-xl bg-gradient-to-b ${tile.tone}`}
-                />
-                <span
-                  className={`relative block overflow-hidden rounded-2xl rounded-tl-none border border-black/5 bg-gradient-to-br shadow-[0_12px_24px_-18px_rgba(10,10,10,0.5)] ${tile.tone}`}
-                >
-                  <img
-                    src={tile.image}
-                    alt=""
-                    width={640}
-                    height={480}
-                    loading="lazy"
-                    className="aspect-[4/3] w-full object-cover"
-                  />
-                  <span className="block px-3 pt-2 pb-3">
-                    <span className="block text-base leading-tight font-bold">{tile.title}</span>
-                    <span className="mt-0.5 block text-xs text-black/55">{tile.hint}</span>
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
+          </ul>
+        </nav>
+      ) : null}
 
       {/* Шторка знизу */}
       {sheet ? (
@@ -538,6 +772,21 @@ const ClubAppPage: React.FC = () => {
                     url: getClubLessonPath(lesson),
                   })),
                 )}
+                {cabinet?.recordings[sheetWeekIndex] ? (
+                  <button
+                    type="button"
+                    onClick={() => open(cabinet.recordings[sheetWeekIndex]!)}
+                    className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-black/10 bg-white px-4 py-3 text-left text-sm font-semibold"
+                  >
+                    <PlayCircle
+                      size={20}
+                      className="text-[var(--color-accent-primary)]"
+                      aria-hidden
+                    />
+                    <span className="flex-1">{t('clubCab.season.recording')}</span>
+                    <ArrowRight size={16} className="text-black/40" aria-hidden />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => toggleDone(sheetWeek.key)}

@@ -76,6 +76,11 @@ function build(
         members.push(created);
         return created;
       }),
+      create: jest.fn(async ({ data }: any) => {
+        const created = member({ id: `m${members.length + 1}`, ...data });
+        members.push(created);
+        return created;
+      }),
       update: jest.fn(async ({ where, data }: any) => {
         const found = findMember(where)!;
         Object.assign(found, data);
@@ -176,6 +181,33 @@ function build(
     trackEvent: jest.fn().mockResolvedValue(true),
   };
 
+  const cabinet = {
+    onGroupVoice: jest.fn().mockResolvedValue(undefined),
+    handleAdminCommand: jest.fn().mockResolvedValue(null),
+    rememberReferral: jest.fn().mockResolvedValue(true),
+    settleReferral: jest.fn().mockResolvedValue(undefined),
+    paidMonths: jest.fn().mockResolvedValue(1),
+    adminIds: jest.fn(() => (opts.env?.TELEGRAM_ADMIN_IDS ? [opts.env.TELEGRAM_ADMIN_IDS] : [])),
+    isAdmin: jest.fn((id: bigint) => String(id) === opts.env?.TELEGRAM_ADMIN_IDS),
+    findMember: jest.fn(async (who: string) =>
+      members.find(
+        (m: any) =>
+          m.email === who.toLowerCase() ||
+          (m.telegramUsername && `@${m.telegramUsername}`.toLowerCase() === who.toLowerCase()),
+      ) ?? null,
+    ),
+  };
+  const chains = {
+    run: jest.fn().mockResolvedValue({ rehearsal: 0, broadcast: 0, onboard: 0, renew: 0, season: 0 }),
+    handleCallback: jest.fn().mockResolvedValue(undefined),
+    handleAdminCommand: jest.fn().mockResolvedValue(null),
+    signUpForRehearsal: jest.fn().mockResolvedValue(undefined),
+    startOnboarding: jest.fn().mockResolvedValue(undefined),
+    handlePause: jest.fn().mockResolvedValue(false),
+    forwardToAdmins: jest.fn().mockResolvedValue(undefined),
+    referralReply: jest.fn().mockResolvedValue("ref"),
+  };
+
   const service = new ClubService(
     prisma,
     config as any,
@@ -183,8 +215,10 @@ function build(
     telegram as any,
     mailer as any,
     brevo as any,
+    cabinet as any,
+    chains as any,
   );
-  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments };
+  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments, cabinet, chains };
 }
 
 describe("ClubService", () => {
@@ -451,6 +485,32 @@ describe("ClubService", () => {
     expect((await service.getOffer(opening)).founder_gift_left).toBe(30);
   });
 
+  it("gives voices in channel comments to the cabinet and remembers invitations", async () => {
+    const { service, cabinet, telegram } = build();
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: -100777, type: "supergroup" }, from: { id: 42 }, voice: { file_id: "v" } } },
+      opening,
+    );
+    expect(cabinet.onGroupVoice).toHaveBeenCalledWith(BigInt(42), opening);
+
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 9, type: "private" }, from: { id: 9 }, text: "/start ref_m1" } },
+      opening,
+    );
+    expect(cabinet.rememberReferral).toHaveBeenCalledWith(BigInt(9), "m1");
+    expect(telegram.sendMessage.mock.calls[0][1]).toContain("запросили");
+  });
+
+  it("answers admin commands through the cabinet", async () => {
+    const { service, cabinet, telegram } = build();
+    cabinet.handleAdminCommand.mockResolvedValueOnce("Нараховано");
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/zoom @olya" } },
+      opening,
+    );
+    expect(telegram.sendMessage).toHaveBeenCalledWith(5, "Нараховано");
+  });
+
   it("binds Telegram on /start and sends a join link", async () => {
     const m = member({ paidUntil: new Date("2027-04-05T10:00:00Z") });
     const { service, members, telegram } = build({ members: [m] });
@@ -463,7 +523,7 @@ describe("ClubService", () => {
     expect(members[0].telegramUserId).toBe(BigInt(42));
     expect(telegram.sendMessage).toHaveBeenCalledWith(
       BigInt(42),
-      expect.stringContaining("Ти в клубі"),
+      expect.stringContaining("Оплату бачу"),
       [{ text: "Увійти в клуб", url: "https://t.me/+invite" }],
     );
   });
@@ -535,8 +595,8 @@ describe("ClubService", () => {
     const first = await service.runDaily(now);
     const second = await service.runDaily(now);
 
-    expect(first).toEqual({ reminded3: 1, reminded1: 1, removed: 1, winback: 1 });
-    expect(second).toEqual({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
+    expect(first).toMatchObject({ reminded3: 1, reminded1: 1, removed: 1, winback: 1 });
+    expect(second).toMatchObject({ reminded3: 0, reminded1: 0, removed: 0, winback: 0 });
     expect(telegram.removeFromClub).toHaveBeenCalledTimes(1);
     expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(3));
   });
@@ -581,5 +641,44 @@ describe("ClubService", () => {
     expect(() => service.assertCronSecret("wrong")).toThrow(UnauthorizedException);
     expect(() => service.assertCronSecret(undefined)).toThrow(UnauthorizedException);
     expect(() => service.assertCronSecret("s3cret")).not.toThrow();
+  });
+
+  describe("access by hand", () => {
+    const now = new Date("2027-01-10T10:00:00Z");
+    const admin = { env: { TELEGRAM_ADMIN_IDS: "900" } };
+
+    it("opens the club for a new email and gives a link to forward", async () => {
+      const { service, members } = build(admin);
+      const reply = await service.handleAccessCommand(BigInt(900), "/dostup Olya@Mail.com 30", now);
+      expect(members[0].email).toBe("olya@mail.com");
+      expect(members[0].paidUntil).toEqual(new Date(now.getTime() + 30 * 24 * 3600 * 1000));
+      expect(reply).toContain(`start=${members[0].joinCode}`);
+    });
+
+    it("extends an active member by months and tells them", async () => {
+      const until = new Date("2027-02-01T00:00:00Z");
+      const { service, members, telegram } = build({
+        ...admin,
+        members: [member({ telegramUserId: BigInt(5), telegramUsername: "olya", paidUntil: until })],
+      });
+      await service.handleAccessCommand(BigInt(900), "/dostup @olya 3m", now);
+      expect(members[0].paidUntil).toEqual(new Date(until.getTime() + 90 * 24 * 3600 * 1000));
+      expect(telegram.sendMessage).toHaveBeenCalledWith(BigInt(5), expect.stringContaining("продовжила"));
+    });
+
+    it("takes access away and removes from the channel", async () => {
+      const { service, members, telegram } = build({
+        ...admin,
+        members: [member({ telegramUserId: BigInt(5), telegramUsername: "olya", paidUntil: new Date("2027-02-01T00:00:00Z") })],
+      });
+      await service.handleAccessCommand(BigInt(900), "/zabraty @olya", now);
+      expect(members[0].paidUntil).toEqual(now);
+      expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(5));
+    });
+
+    it("ignores non-admins", async () => {
+      const { service } = build(admin);
+      expect(await service.handleAccessCommand(BigInt(1), "/dostup a@b.com 30", now)).toBeNull();
+    });
   });
 });

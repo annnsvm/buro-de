@@ -1199,10 +1199,37 @@ model ClubMember {
   reminder1SentAt  DateTime? @map("reminder1_sent_at")
   removedAt        DateTime? @map("removed_at")
   winbackSentAt    DateTime? @map("winback_sent_at")
+  /// Брецелі - валюта клубу. Нараховує Аня або Міша командою в боті, витрачаються в магазині.
+  pretzels         Int       @default(0)
+  /// «Драбина сміливості»: -1 ще не був, 0 Слухач … 5 Сцена. Лише зростає.
+  ladderStep       Int       @default(-1) @map("ladder_step")
+  /// Анкета «Хто є хто» з кабінету.
+  city             String?
+  profession       String?
+  germanLevel      String?   @map("german_level")
+  /// Що шукає: tandem, job, friends (через кому).
+  lookingFor       String?   @map("looking_for")
+  displayName      String?   @map("display_name")
+  about            String?
+  /// За замовчуванням людина в каталозі не видна: вмикає сама в анкеті.
+  showInDirectory  Boolean   @default(false) @map("show_in_directory")
+  /// Відповіді тесту «Твій маршрут» (5 питань).
+  routeAnswers     Json?     @map("route_answers")
+  /// Хто запросив (id учасника). 300 брецелів запрошувачу нараховуємо один раз.
+  referredById     String?   @map("referred_by_id")
+  profileFilledAt  DateTime? @map("profile_filled_at")
+  /// Коли людину вперше впустили в канал: від цього дня йде онбординг на 7 днів.
+  onboardStartedAt DateTime? @map("onboard_started_at")
+  /// Відповідь на питання «Чому не продовжив(ла)?» після кінця доступу.
+  churnReason      String?   @map("churn_reason")
+  /// Через 30 днів без продовження рівень і брецелі згорають: рахуємо місяці лише після цієї дати.
+  progressResetAt  DateTime? @map("progress_reset_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  payments ClubPayment[]
+  payments    ClubPayment[]
+  pretzelLogs ClubPretzelLog[]
+  requests    ClubRequest[]
 
   @@index([paidUntil])
   @@map("club_members")
@@ -1231,4 +1258,92 @@ model ClubPayment {
 
   @@index([memberId])
   @@map("club_payments")
+}
+
+/// Історія брецелів: за що нараховано або на що витрачено (мінус).
+model ClubPretzelLog {
+  id        String     @id @default(uuid())
+  memberId  String     @map("member_id")
+  amount    Int
+  /// zoom / voice / streak / ladder / mission / role / referral / shop / manual
+  kind      String
+  reason    String
+  createdAt DateTime   @default(now()) @map("created_at")
+  member    ClubMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, createdAt])
+  @@index([createdAt])
+  @@map("club_pretzel_logs")
+}
+
+/// Заявка з кабінету, яку підтверджує Аня або Міша в боті: місія, обмін у магазині, подарунок рівня.
+model ClubRequest {
+  id        String     @id @default(uuid())
+  /// Короткий номер для команд /ok 12 і /ni 12.
+  number    Int        @unique @default(autoincrement())
+  memberId  String     @map("member_id")
+  /// mission / shop / reward
+  type      String
+  /// Ключ товару, тижня чи рівня.
+  item      String
+  /// Скільки брецелів списати (магазин) або нарахувати (місія).
+  cost      Int        @default(0)
+  text      String?
+  /// pending / done / rejected
+  status    String     @default("pending")
+  createdAt DateTime   @default(now()) @map("created_at")
+  doneAt    DateTime?  @map("done_at")
+  member    ClubMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, type])
+  @@index([status])
+  @@map("club_requests")
+}
+
+/// Налаштування клубу, які Аня міняє командою в боті: місія тижня, запис зустрічі, дата зустрічі.
+model ClubSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("club_settings")
+}
+
+/// Хто кого запросив: друг відкрив бота за посиланням ref_, ще до оплати.
+model ClubReferral {
+  telegramUserId BigInt   @id @map("telegram_user_id")
+  referrerId     String   @map("referrer_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("club_referrals")
+}
+
+/// Хто прийшов у бота з реклами чи Instagram (наприклад ?start=rep на «Відкриту репетицію»), але ще не платив.
+model ClubLead {
+  telegramUserId BigInt    @id @map("telegram_user_id")
+  username       String?
+  firstName      String?   @map("first_name")
+  /// Звідки прийшов: rep (відкрита репетиція).
+  source         String
+  /// На яку репетицію записався: rep1, rep2. Null - дат поки немає.
+  rehearsal      String?
+  /// Аня позначила командою /repbuly, що людина була на репетиції.
+  attendedAt     DateTime? @map("attended_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  @@index([rehearsal])
+  @@map("club_leads")
+}
+
+/// Що з ланцюжків бота вже надіслано людині. Кожен крок рівно один раз.
+model ClubBotStep {
+  id             String   @id @default(uuid())
+  telegramUserId BigInt   @map("telegram_user_id")
+  /// rep, broadcast, onboard, renew, season.
+  chain          String
+  key            String
+  sentAt         DateTime @default(now()) @map("sent_at")
+
+  @@unique([telegramUserId, chain, key])
+  @@map("club_bot_steps")
 }
