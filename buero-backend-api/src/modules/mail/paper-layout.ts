@@ -48,8 +48,21 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/**
+ * Звідки поштовик бере картинки листа.
+ *
+ * Адреса з `www.` на цьому сайті відповідає 301-м на голий домен, і саме там
+ * картинка. Браузер по редиректу йде, а проксі поштовиків - не всі: iCloud
+ * показував порожні прямокутники там, де Gmail малював усе. Тому для картинок
+ * береться кінцевий хост, а не той, з якого починається редирект. Посилання в
+ * тексті листа лишаються канонічними: клік по редиректу нічого не коштує.
+ */
+export function emailAssetOrigin(siteUrl: string): string {
+  return siteUrl.replace(/\/$/, "").replace(/^(https?:\/\/)www\./i, "$1");
+}
+
 export function emailImageBase(siteUrl: string): string {
-  return `${siteUrl.replace(/\/$/, "")}/images/email`;
+  return `${emailAssetOrigin(siteUrl)}/images/email`;
 }
 
 /** Абзац тексту. muted - для другорядного, як «код дійсний 15 хвилин». */
@@ -125,14 +138,14 @@ a{text-decoration:none;}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${PAPER.page};">
 <tr><td align="center" style="padding:24px 10px;">
 <table role="presentation" class="wrap" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">
-<tr><td style="background:${PAPER.card};border-radius:20px 20px 0 0;"><img src="${img}/hero_${opts.hero}.jpg" width="600" alt="Büro.de" style="width:100%;max-width:600px;height:auto;border-radius:20px 20px 0 0;"></td></tr>
+<tr><td style="background:${PAPER.card};border-radius:20px 20px 0 0;"><img src="${img}/hero_${opts.hero}.jpg" width="600" alt="${escapeHtml(opts.title)}" style="width:100%;max-width:600px;height:auto;border-radius:20px 20px 0 0;"></td></tr>
 <tr><td class="px" style="background:${PAPER.card};padding:30px 44px 8px;">
 <h1 class="h1" style="margin:0 0 18px;font-family:${HFONT};font-weight:800;font-size:30px;line-height:36px;color:${PAPER.ink};letter-spacing:-.5px;">${escapeHtml(opts.title)}</h1>
 ${opts.bodyHtml}
 </td></tr>
 <tr><td class="px" style="background:${PAPER.card};padding:14px 44px 34px;border-radius:0 0 20px 20px;">
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td width="110" valign="middle"><img src="${img}/sign.png" width="100" alt="" style="width:100%;max-width:100px;height:auto;"></td>
+<td width="110" valign="middle"><img src="${img}/sign.png" width="100" alt="${escapeHtml(sign)}" style="width:100%;max-width:100px;height:auto;"></td>
 <td valign="middle" style="padding-left:12px;font-family:${FONT};font-size:15px;line-height:1.4;color:${PAPER.ink};">
 <span style="font-family:${HAND};font-size:24px;color:${PAPER.coral};">${sign}</span><br><span style="color:#777;font-size:13px;">Büro.de</span></td>
 </tr></table>

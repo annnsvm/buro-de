@@ -46,10 +46,23 @@ const foldUmlauts = (value: string): string =>
     .replace(/Ö/g, 'Oe')
     .replace(/Ü/g, 'Ue');
 
+/**
+ * A question with two gaps has one input box, and nothing on screen says how to separate
+ * the two words. Students write them apart with a space, a comma, three dots or a slash,
+ * and the author writes the answer the same way - "bin ... habe". None of that is German
+ * knowledge, so the separators are dropped on both sides and only the words are compared.
+ *
+ * Each word still has to be exactly right, in the right order: this forgives the format
+ * of the answer, never its content. A hyphen is left alone, because German words contain
+ * it (E-Mail), unless it stands alone between spaces.
+ */
+const withoutBlankSeparators = (value: string): string =>
+  value.replace(/\s*(?:…|\.{2,}|\/|\|)\s*/g, ' ').replace(/\s+-\s+/g, ' ');
+
 /** Trims and collapses runs of whitespace. */
 const tidy = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
-const canonical = (value: string): string => foldUmlauts(tidy(value));
+const canonical = (value: string): string => foldUmlauts(tidy(withoutBlankSeparators(value)));
 
 /** Drops commas and sentence-final marks, then tidies the spacing they leave behind. */
 const withoutPunctuation = (value: string): string =>

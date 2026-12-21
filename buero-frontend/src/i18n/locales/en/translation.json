@@ -688,6 +688,7 @@
     "thisAttempt": "This attempt: {{percent}}%",
     "title": "Quiz",
     "tryAgain": "Try again",
+    "manyGapsHint": "This one has {{count}} gaps: write the words in order, separated by a comma or just a space.",
     "umlautHint": "You can type umlauts as ae, oe, ue, ss",
     "unsupportedType": "This exercise type is not supported yet.",
     "writeSentence": "Write the sentence",

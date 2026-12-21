@@ -112,6 +112,42 @@ describe("matchGermanAnswer", () => {
     });
   });
 
+  /**
+   * A question with two gaps has one input box and no rule on screen for separating the
+   * words, so the author's "bin ... habe" and the student's "bin habe" are the same
+   * answer. Both words still have to be right and in the right order.
+   */
+  describe("a question with two gaps", () => {
+    const accepted = ["bin ... habe"];
+
+    it.each(["bin habe", "bin, habe", "bin ... habe", "bin … habe", "bin / habe", "bin - habe"])(
+      "accepts %p",
+      (value) => {
+        expect(match(value, accepted).correct).toBe(true);
+      },
+    );
+
+    it("still demands the right order", () => {
+      expect(match("habe bin", accepted).correct).toBe(false);
+    });
+
+    it("still demands the right words", () => {
+      expect(match("bin hat", accepted).correct).toBe(false);
+      expect(match("bin", accepted).correct).toBe(false);
+    });
+
+    it("does not take a whole sentence that happens to contain both words", () => {
+      expect(
+        match("ich bin nach Hause gekommen und habe sofort geschlafen", accepted).correct,
+      ).toBe(false);
+    });
+
+    it("leaves a hyphen inside a word alone", () => {
+      expect(match("E-Mail", ["E-Mail"]).correct).toBe(true);
+      expect(match("EMail", ["E-Mail"]).correct).toBe(false);
+    });
+  });
+
   describe("empty and unrelated answers", () => {
     it.each(["", "   "])("rejects %p", (value) => {
       expect(match(value, ["bin"]).correct).toBe(false);

@@ -18,6 +18,12 @@ const WrittenExercise: React.FC<ExerciseRendererProps> = ({
   const { t } = useTranslation();
   const value = Array.isArray(answer) ? (answer[0] ?? '') : answer;
   const isSentence = question.type === 'text_input';
+  /**
+   * Два пропуски - одне поле вводу, і ніде не сказано, як розділяти слова. Сервер приймає
+   * будь-який роздільник, але людина цього не знає і сидить над полем, тож тут про це
+   * написано просто. «_{2,}» - той самий пропуск, що його малює GapPrompt.
+   */
+  const gaps = (question.prompt.match(/_{2,}/g) ?? []).length;
   const inputId = `${question.id}-answer`;
   const FIELD =
     'w-full rounded-[14px] border-[1.5px] border-[var(--color-surface-section)] bg-[var(--color-neutral-white)] px-4 py-3 font-mono text-[1.05rem] text-[var(--color-lesson-body)] outline-none focus:border-[var(--color-lesson-accent)] disabled:opacity-70';
@@ -52,9 +58,12 @@ const WrittenExercise: React.FC<ExerciseRendererProps> = ({
           className={`${FIELD} min-h-13`}
         />
       )}
-      <p className="text-[0.8rem] text-[var(--color-lesson-muted)]">
-        {t('quiz.umlautHint')}
-      </p>
+      {gaps > 1 ? (
+        <p className="text-[0.8rem] text-[var(--color-lesson-muted)]">
+          {t('quiz.manyGapsHint', { count: gaps })}
+        </p>
+      ) : null}
+      <p className="text-[0.8rem] text-[var(--color-lesson-muted)]">{t('quiz.umlautHint')}</p>
     </div>
   );
 };
