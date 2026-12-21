@@ -25,7 +25,7 @@ const Header = ({ minimal = false }: HeaderProps) => {
       className={'absolute top-0 right-0 left-0 z-50 transition-colors duration-200 bg-transparent'}
     >
       <Container>
-        <div className={`flex items-center justify-between gap-6 text-lg ${minimal ? 'py-6 lg:py-8' : 'py-12'}`}>
+        <div className={`flex items-center justify-between gap-6 text-lg ${minimal ? 'py-6 lg:py-5' : 'py-12'}`}>
           <div className="flex items-center gap-8 lg:gap-10">
             <Link
               to={ROUTES.HOME}

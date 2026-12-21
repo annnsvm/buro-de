@@ -266,7 +266,7 @@ const ClubAppPage: React.FC = () => {
         />
         <h1 className="text-2xl font-bold">{t('clubApp.unknownTitle')}</h1>
         <p className="max-w-xs text-white/75">{t('clubApp.unknownText')}</p>
-        <button type="button" className={button} onClick={() => open(profile.club_url)}>
+        <button type="button" className={button} onClick={() => open('/club')}>
           {t('clubApp.join')}
         </button>
       </main>

@@ -8,17 +8,22 @@ import Container from '../Container/Container';
 const linkClass =
   'text-[0.8125rem] text-[var(--color-neutral-light)] underline transition-colors hover:text-[var(--color-neutral-white)]';
 
-const FooterBottomBar: React.FC = () => {
+/** compact: тонкий рядок для сторінки клубу, яка вміщається в один екран. */
+const FooterBottomBar: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const { t } = useTranslation();
   const currentYear = new Date().getFullYear();
 
   return (
     <div className="border-t border-[var(--opacity-neutral-darkest-15)]">
-      <Container className="flex flex-col items-center justify-between gap-3 py-4 sm:flex-row">
-        <p className="order-2 text-[0.75rem] text-[var(--color-neutral-base)] sm:order-1">
+      <Container
+        className={`flex flex-col items-center justify-between sm:flex-row ${compact ? 'gap-2 py-3 lg:gap-4 lg:py-2.5' : 'gap-3 py-4'}`}
+      >
+        <p
+          className={`order-2 text-[0.75rem] text-[var(--color-neutral-base)] sm:order-1 ${compact ? 'lg:shrink-0 lg:whitespace-nowrap' : ''}`}
+        >
           {t('footer.copyright', { year: currentYear })}
         </p>
-        <nav aria-label={t('footer.legalNav')} className="order-1 flex flex-wrap items-center justify-center gap-4 sm:order-2">
+        <nav aria-label={t('footer.legalNav')} className={`order-1 flex flex-wrap items-center justify-center sm:order-2 ${compact ? 'gap-x-4 gap-y-2 lg:justify-end lg:gap-x-3' : 'gap-4'}`}>
           <Link to={ROUTES.PRIVACY} className={linkClass}>
             {t('footer.privacyPolicy')}
           </Link>

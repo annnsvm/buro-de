@@ -22,18 +22,24 @@ const PLAN_ORDER: ClubPlan[] = ['quarter', 'half', 'month'];
 const FOUNDER_GIFT_TOTAL = 30;
 
 /** Найменший масштаб: далі текст стає задрібним, і краще вже прокрутити. */
-const MIN_FIT_SCALE = 0.58;
-const FIT_BOTTOM_GAP = 24;
+const MIN_FIT_SCALE = 0.5;
 
 /**
- * На комп'ютері перший екран клубу має вміщатися у вікно цілком, разом з кнопкою оплати.
- * Міряємо природну висоту блоку і, якщо вікно нижче, пропорційно зменшуємо його.
+ * На комп'ютері сторінка клубу - один екран без прокрутки (Анна, 21.12): лого зверху,
+ * підвал знизу, між ними весь блок разом з кнопкою оплати. Міряємо місце між верхом блоку
+ * і підвалом, ставимо блок посередині, а якщо він вищий, пропорційно зменшуємо.
  * На телефоні сторінка просто гортається.
  */
-const useFitToViewport = (deps: unknown[]) => {
+/**
+ * Над карткою з цінами виглядає Бюрошка. Він може зайти на рівень лого, але не вище краю
+ * вікна, тож над блоками лишаємо щонайменше стільки місця.
+ */
+const MASCOT_RESERVE = 40;
+
+const useFitToViewport = (reserveTop: number, deps: unknown[]) => {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState({ scale: 1, height: 0, available: 0 });
+  const [fit, setFit] = useState({ scale: 1, height: 0, available: 0, natural: 0 });
 
   useLayoutEffect(() => {
     const outer = outerRef.current;
@@ -43,13 +49,18 @@ const useFitToViewport = (deps: unknown[]) => {
     const measure = () => {
       const natural = inner.offsetHeight;
       if (window.innerWidth < 1024 || natural === 0) {
-        setFit({ scale: 1, height: 0, available: 0 });
+        setFit({ scale: 1, height: 0, available: 0, natural: 0 });
         return;
       }
       const top = outer.getBoundingClientRect().top + window.scrollY;
-      const available = window.innerHeight - top - FIT_BOTTOM_GAP;
-      const scale = Math.min(1, Math.max(MIN_FIT_SCALE, available / natural));
-      setFit({ scale, height: scale < 1 ? natural * scale : 0, available });
+      const section = outer.closest('section');
+      const padBottom = section ? parseFloat(getComputedStyle(section).paddingBottom) || 0 : 0;
+      const footer = document.querySelector('footer');
+      const available = Math.floor(
+        window.innerHeight - top - padBottom - (footer?.offsetHeight ?? 0),
+      );
+      const scale = Math.min(1, Math.max(MIN_FIT_SCALE, (available - reserveTop) / natural));
+      setFit({ scale, height: scale < 1 ? natural * scale : 0, available, natural });
     };
 
     measure();
@@ -130,7 +141,23 @@ const ClubPage: React.FC = () => {
   const showForm = Boolean(offer && (offer.sales_open || (closed && renewing)));
   const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
   const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
-  const { outerRef, innerRef, fit } = useFitToViewport([offer, showForm]);
+  const { outerRef, innerRef, fit } = useFitToViewport(showForm ? MASCOT_RESERVE : 0, [
+    offer,
+    showForm,
+  ]);
+  /** Блоки посередині між шапкою й підвалом, але Бюрошці над ними лишається місце. */
+  const reserveTop = showForm ? MASCOT_RESERVE : 0;
+  const fitTop = fit.available
+    ? Math.floor(
+        fit.height
+          ? reserveTop
+          : Math.min(
+              fit.available - fit.natural,
+              /* +10: знизу блок ще має відступ секції, вирівнюємо до шапки й підвалу */
+              Math.max(reserveTop, (fit.available - fit.natural + 10) / 2),
+            ),
+      )
+    : 0;
   /** Купон показуємо, поки діє ціна засновника; коли місця скінчились, він «погашений». */
   const showGift = Boolean(
     offer?.founder && !closed && typeof offer.founder_gift_left === 'number',
@@ -139,19 +166,18 @@ const ClubPage: React.FC = () => {
   const giftGone = showGift && giftLeft === 0;
 
   return (
-    <Section
-      className={`bg-[var(--color-cod-gray-base)] pt-24 pb-20 text-white lg:pb-6 ${offer?.sales_open ? 'lg:pt-20' : 'lg:pt-32'}`}
-    >
+    <Section className="bg-[var(--color-cod-gray-base)] pt-24 pb-20 text-white lg:pt-[5.25rem] lg:pb-4">
       <div
         ref={outerRef}
         style={
           fit.available
             ? {
-                minHeight: fit.height ? undefined : fit.available,
-                height: fit.height || undefined,
+                height: fit.available,
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: fit.height ? 'flex-start' : 'center',
+                /* Відступи рахуємо від блоків: вони посередині, Бюрошка може зайти вгору до лого. */
+                justifyContent: 'flex-start',
+                paddingTop: fitTop,
               }
             : undefined
         }
@@ -160,20 +186,26 @@ const ClubPage: React.FC = () => {
           ref={innerRef}
           style={
             fit.scale < 1
-              ? { transform: `scale(${fit.scale})`, transformOrigin: 'top center' }
+              ? {
+                  transform: `scale(${fit.scale})`,
+                  transformOrigin: 'top center',
+                  /** Зменшений блок і далі займає свою природну висоту: прибираємо її залишок. */
+                  marginBottom: fit.height - fit.natural,
+                }
               : undefined
           }
         >
           <Container
             className={`grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 ${
-              offer?.sales_open ? 'lg:items-end' : 'lg:items-center'
+              /* З цінами блоки стоять в одну лінію знизу, лист очікування - посередині. */
+              showForm ? 'lg:items-end' : 'lg:items-center'
             }`}
           >
-            <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-5 lg:gap-4">
               <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
                 {t('clubPage.kicker')}
               </p>
-              <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
+              <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em] lg:text-[clamp(2rem,min(4.2vw,7.5vh),3.25rem)]">
                 {t('clubPage.title')}
               </h1>
               <p className="max-w-[38rem] text-[1.1rem] leading-[1.55] text-white/80">
@@ -250,11 +282,7 @@ const ClubPage: React.FC = () => {
               </p>
             </div>
 
-            <div
-              className={`relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:p-7 ${
-                offer?.sales_open ? 'lg:mt-36' : ''
-              }`}
-            >
+            <div className="relative mt-36 flex flex-col gap-5 rounded-[28px] border border-white/15 bg-[#151515] p-6 sm:mt-40 sm:p-8 lg:mt-0 lg:p-7">
               {/* Бюрошка вилазить з-за картки й спирається лапами на її край */}
               <div
                 className="pointer-events-none absolute right-4 bottom-full flex items-end gap-2 sm:right-8"
