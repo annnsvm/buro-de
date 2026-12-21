@@ -125,9 +125,21 @@ export class CourseService {
           }),
           this.countLessonsByCourseIds(),
         ]);
+      /**
+       * Ціна відкриття потрібна і тут, бо «Моє навчання» показує і курси на trial,
+       * які студент ще може купити. Картка малює перекреслену ціну лише з
+       * opening_offer, тож без цього рядка та сама знижка стоїть у каталозі й
+       * зникає на сторінці, де студент власне натискає «купити».
+       */
+      const seatsTaken = await this.seatsTakenByCourse(
+        accesses.map((a) => a.courseId),
+      );
       // A trial never lapses, so every access row stays in the list.
       return accesses.map((a) => ({
-        ...this.serializeCourse(a.course as Record<string, unknown>),
+        ...this.withOpeningOffer(
+          this.serializeCourse(a.course as Record<string, unknown>),
+          seatsTaken.get(a.courseId) ?? 0,
+        ),
         videoLessonCount: videoByCourse.get(a.courseId) ?? 0,
         lessonsCount: lessonsByCourse.get(a.courseId) ?? 0,
         avgVideoLessonMinutes: null,

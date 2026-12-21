@@ -65,6 +65,11 @@ export type ApiCourseWithTree = {
   description?: string | null;
   /** Full course price; shown to trial students on the unlock call to action. */
   price?: number | null;
+  /**
+   * Ціна відкриття, як її порахував сервер. Сирий вигляд навмисно: читає її
+   * `readOpeningOffer`, той самий, що й на картках каталогу.
+   */
+  opening_offer?: unknown;
   modules?: ApiCourseModule[];
   my_access?: ApiCourseMyAccess;
 };
