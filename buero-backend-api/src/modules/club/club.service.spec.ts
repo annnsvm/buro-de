@@ -381,6 +381,48 @@ describe("ClubService", () => {
     expect(mailer.send.mock.calls[0][0].text).not.toContain("перших 30");
   });
 
+  it("sends the founder Zoom booking links in private once, when the founder enters the channel", async () => {
+    const m = member({ telegramUserId: BigInt(42) });
+    const { service, telegram, mailer } = build({
+      members: [m],
+      payments: [
+        { id: "p1", memberId: "m1", orderReference: "club-g", plan: "quarter", amount: 29, status: "pending", founderPrice: true },
+      ],
+      env: {
+        CLUB_GIFT_BOOKING_ANNA: "https://cal.example/anna",
+        CLUB_GIFT_BOOKING_MISHA: "https://cal.example/misha",
+      },
+    });
+    await service.markPaid("club-g", opening);
+    expect(mailer.send.mock.calls[0][0].text).toContain("бот надішле тобі в Telegram");
+
+    const join = { chat_join_request: { chat: { id: -100500 }, from: { id: 42 } } };
+    await service.handleTelegramUpdate(join, opening);
+    await service.handleTelegramUpdate(join, opening);
+
+    const gifts = telegram.sendMessage.mock.calls.filter(([, text]: any) => String(text).includes("подарунок засновника"));
+    expect(gifts).toHaveLength(1);
+    expect(gifts[0][2]).toEqual([
+      { text: "Записатись до Ані", url: "https://cal.example/anna" },
+      { text: "Записатись до Міші", url: "https://cal.example/misha" },
+    ]);
+  });
+
+  it("asks to write by email when no booking link is set and skips people past the first 30", async () => {
+    const lucky = member({ telegramUserId: BigInt(42), founderGiftAt: new Date() } as any);
+    const late = member({ id: "m2", email: "late@x", joinCode: "late", telegramUserId: BigInt(43), founder: true, paidUntil: new Date("2027-04-05T10:00:00Z") });
+    lucky.paidUntil = new Date("2027-04-05T10:00:00Z");
+    const { service, telegram } = build({ members: [lucky, late] });
+    await service.handleTelegramUpdate({ chat_join_request: { chat: { id: -100500 }, from: { id: 42 } } }, opening);
+    await service.handleTelegramUpdate({ chat_join_request: { chat: { id: -100500 }, from: { id: 43 } } }, opening);
+
+    const gifts = telegram.sendMessage.mock.calls.filter(([, text]: any) => String(text).includes("подарунок засновника"));
+    expect(gifts).toHaveLength(1);
+    expect(gifts[0][0]).toBe(BigInt(42));
+    expect(gifts[0][1]).toContain("burode452@gmail.com");
+    expect(gifts[0][2]).toBeUndefined();
+  });
+
   it("adds the paid period exactly once, however many times payment is confirmed", async () => {
     const m = member();
     const { service, members, mailer, brevo } = build({

@@ -479,8 +479,18 @@ export class ClubService {
     const becameFounder = !wasFounder && updated.founder;
     const gifts: ClubGifts = {
       halfLesson: plan === "half",
-      founderZoom: becameFounder && (await this.foundersSoFar()) <= FOUNDER_GIFT_SEATS,
+      founderZoom:
+        !updated.founderGiftAt && becameFounder && (await this.foundersSoFar()) <= FOUNDER_GIFT_SEATS,
     };
+    if (gifts.founderZoom) {
+      Object.assign(
+        updated,
+        await this.prisma.clubMember.update({
+          where: { id: updated.id },
+          data: { founderGiftAt: new Date() },
+        }),
+      );
+    }
 
     this.logger.log(
       `Club paid: ${orderReference}, member ${member.id}, until ${period.end.toISOString()}`,
@@ -514,6 +524,8 @@ export class ClubService {
           updated.telegramUserId,
           CLUB_MESSAGES.renewed(period.end),
         );
+        /** Уже в каналі: подарунок надсилаємо одразу, а не при вході. */
+        await this.sendFounderGift(updated, updated.telegramUserId);
       } else {
         /** Повертається після кінця доступу чи видалення - нове посилання, старі вже не діють. */
         await this.sendJoinLink(updated.telegramUserId, period.end);
@@ -827,6 +839,7 @@ export class ClubService {
     if (member?.paidUntil && member.paidUntil.getTime() > now.getTime()) {
       await this.telegram.approveJoinRequest(userId);
       await this.sendPersonalWelcome(userId);
+      await this.sendFounderGift(member, userId);
       await this.chains.startOnboarding(userId, now);
       return;
     }
@@ -861,6 +874,37 @@ export class ClubService {
       await this.telegram.clearButtons(query.message.chat.id, query.message.message_id);
     }
     await this.telegram.sendMessage(query.from.id, reply);
+  }
+
+  /**
+   * Подарунок першим 30 засновникам: посилання на запис на 15 хв у Zoom, один раз, тільки
+   * в особисті. Самі посилання (Cal.com Ані й Міші) лежать у змінних CLUB_GIFT_BOOKING_ANNA і
+   * CLUB_GIFT_BOOKING_MISHA на Render: репозиторій відкритий, тож у коді їх немає.
+   */
+  private async sendFounderGift(
+    member: { id: string; founderGiftAt?: Date | null; founderGiftSentAt?: Date | null },
+    userId: bigint,
+  ): Promise<void> {
+    if (!member.founderGiftAt || member.founderGiftSentAt) return;
+    const buttons = [
+      { text: CLUB_MESSAGES.founderGiftAnna, url: this.bookingUrl("CLUB_GIFT_BOOKING_ANNA") },
+      { text: CLUB_MESSAGES.founderGiftMisha, url: this.bookingUrl("CLUB_GIFT_BOOKING_MISHA") },
+    ].filter((b): b is { text: string; url: string } => Boolean(b.url));
+    await this.prisma.clubMember.update({
+      where: { id: member.id },
+      data: { founderGiftSentAt: new Date() },
+    });
+    member.founderGiftSentAt = new Date();
+    await this.telegram.sendMessage(
+      userId,
+      CLUB_MESSAGES.founderGift(buttons.length > 0),
+      buttons.length ? buttons : undefined,
+    );
+  }
+
+  private bookingUrl(key: string): string | null {
+    const url = this.config.get<string>(key)?.trim();
+    return url && /^https:\/\//.test(url) ? url : null;
   }
 
   /** Бота щойно додали в групу чи канал: назвати id, щоб його було звідки взяти для налаштувань. */
