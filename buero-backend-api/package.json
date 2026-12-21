@@ -14,7 +14,8 @@
     "prisma:seed": "prisma db seed",
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "meta:test-purchase": "ts-node -r tsconfig-paths/register scripts/send-test-purchase.ts"
+    "meta:test-purchase": "ts-node -r tsconfig-paths/register scripts/send-test-purchase.ts",
+    "backup:cloudinary": "ts-node scripts/backup-cloudinary.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
