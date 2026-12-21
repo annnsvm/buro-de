@@ -174,7 +174,10 @@ const ClubPage: React.FC = () => {
           }
         >
           <Container
-            className="grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-center lg:gap-14"
+            className={`grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14 ${
+              /* З цінами блоки стоять в одну лінію знизу, лист очікування - посередині. */
+              showForm ? 'lg:items-end' : 'lg:items-center'
+            }`}
           >
             <div className="flex flex-col gap-5 lg:gap-4">
               <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
