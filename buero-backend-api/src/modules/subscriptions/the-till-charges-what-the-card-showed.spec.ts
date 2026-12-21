@@ -20,6 +20,7 @@ describe("checkout price", () => {
     price: 69,
     openingPrice: 49,
     openingSeats: 50,
+    openingStartedAt: new Date("2026-12-21T12:00:00.000Z"),
   };
 
   const build = (seatsTaken: number) => {
@@ -94,7 +95,32 @@ describe("checkout price", () => {
     const { prisma } = await run(0);
 
     expect(prisma.userCourseAccess.count).toHaveBeenCalledWith({
-      where: { courseId: "c1", accessType: "purchase", paymentId: { not: null } },
+      where: {
+        courseId: "c1",
+        accessType: "purchase",
+        paymentId: { not: null },
+        createdAt: { gte: new Date("2026-12-21T12:00:00.000Z") },
+      },
+    });
+  });
+
+  /**
+   * Каса рахує місця тією самою межею, що й картка.
+   *
+   * Якби картка рахувала поточну партію, а каса - всі покупки від першого дня, людина
+   * побачила б перекреслені 49 євро й заплатила 69. Саме ця розбіжність і є та помилка,
+   * заради якої весь цей файл існує, тож межа перевіряється тут буквально.
+   */
+  it("рахує від тієї ж хвилини, коли відкрили партію місць", async () => {
+    const { prisma } = await run(0);
+    const where = (
+      prisma.userCourseAccess.count.mock.calls[0][0] as {
+        where: Record<string, unknown>;
+      }
+    ).where;
+
+    expect(where.createdAt).toEqual({
+      gte: new Date("2026-12-21T12:00:00.000Z"),
     });
   });
 });
