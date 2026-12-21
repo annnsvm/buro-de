@@ -391,6 +391,7 @@ describe("ClubService", () => {
       env: {
         CLUB_GIFT_BOOKING_ANNA: "https://cal.example/anna",
         CLUB_GIFT_BOOKING_MISHA: "https://cal.example/misha",
+        TELEGRAM_GIFT_VIDEO_NOTE: "gift-note-id",
       },
     });
     await service.markPaid("club-g", opening);
@@ -406,6 +407,8 @@ describe("ClubService", () => {
       { text: "Записатись до Ані", url: "https://cal.example/anna" },
       { text: "Записатись до Міші", url: "https://cal.example/misha" },
     ]);
+    const giftNotes = telegram.sendVideoNote.mock.calls.filter(([, id]: any) => id === "gift-note-id");
+    expect(giftNotes).toHaveLength(1);
   });
 
   it("asks to write by email when no booking link is set and skips people past the first 30", async () => {

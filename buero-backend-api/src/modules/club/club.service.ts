@@ -895,6 +895,9 @@ export class ClubService {
       data: { founderGiftSentAt: new Date() },
     });
     member.founderGiftSentAt = new Date();
+    /** Перед кнопками - кружочек Ані про подарунок (TELEGRAM_GIFT_VIDEO_NOTE), якщо він уже є. */
+    const noteId = this.config.get<string>("TELEGRAM_GIFT_VIDEO_NOTE")?.trim();
+    if (noteId) await this.telegram.sendVideoNote(userId, noteId);
     await this.telegram.sendMessage(
       userId,
       CLUB_MESSAGES.founderGift(buttons.length > 0),
