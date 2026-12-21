@@ -39,6 +39,76 @@ export type ClubCheckoutStatus = {
   join_url: string | null;
 };
 
+export type ClubShopItemKey =
+  | 'streakFreeze'
+  | 'voiceReply'
+  | 'lessonForever'
+  | 'freeMonth'
+  | 'liveFirst'
+  | 'privateLesson'
+  | 'fullCourse';
+
+export type ClubCabinetProfile = {
+  display_name: string | null;
+  city: string | null;
+  profession: string | null;
+  german_level: string | null;
+  looking_for: string[];
+  about: string | null;
+  show_in_directory: boolean;
+  filled?: boolean;
+};
+
+export type ClubRequestType = 'mission' | 'shop' | 'reward';
+
+/** Кабінет v3: брецелі, драбина, рівні, місія, сезон, магазин, рейтинг. */
+export type ClubCabinet = {
+  pretzels: number;
+  ladder_step: number;
+  ladder_rewards: number[];
+  level: number;
+  level_key: string;
+  paid_months: number;
+  levels: { level: number; key: string; secret: boolean; open: boolean; claimed: boolean }[];
+  route_answers: Record<string, string> | null;
+  profile: ClubCabinetProfile;
+  history: { amount: number; kind: string; reason: string; at: string }[];
+  requests: {
+    number: number;
+    type: ClubRequestType;
+    item: string;
+    cost: number;
+    status: 'pending' | 'done' | 'rejected';
+    at: string;
+  }[];
+  mission: { text: string | null; week_key: string; sent: boolean; reward: number };
+  next_meeting_at: string | null;
+  recordings: (string | null)[];
+  season: {
+    number: number;
+    key: string;
+    start: string;
+    end: string;
+    week: number;
+    pass: Record<'zoom' | 'mission' | 'voice', { done: number; need: number }>;
+  };
+  shop: { key: ClubShopItemKey; cost: number }[];
+  referral_link: string | null;
+  rating: { place: number; name: string | null; pretzels: number; me: boolean }[];
+};
+
+export type ClubDirectoryEntry = {
+  id: string;
+  name: string;
+  city: string | null;
+  profession: string | null;
+  german_level: string | null;
+  looking_for: string[];
+  about: string | null;
+  level_key: string;
+  username: string | null;
+};
+
 /**
  * Клуб купують без акаунта, лише за поштою, тому всі три виклики публічні.
  * Що й за скільки списати, вирішує сервер: тут лише показ.
@@ -71,6 +141,40 @@ export const clubApi = {
   status: async (orderReference: string): Promise<ClubCheckoutStatus> => {
     const response = await apiInstance.post<ClubCheckoutStatus>(API_ENDPOINTS.club.status, {
       order_reference: orderReference,
+    });
+    return response.data;
+  },
+
+  getCabinet: async (initData: string): Promise<ClubCabinet> => {
+    const response = await apiInstance.post<ClubCabinet>(API_ENDPOINTS.club.appCabinet, {
+      init_data: initData,
+    });
+    return response.data;
+  },
+
+  saveRoute: async (initData: string, answers: Record<string, string>) => {
+    await apiInstance.post(API_ENDPOINTS.club.appRoute, { init_data: initData, answers });
+  },
+
+  saveProfile: async (initData: string, profile: ClubCabinetProfile) => {
+    await apiInstance.post(API_ENDPOINTS.club.appProfile, { init_data: initData, profile });
+  },
+
+  directory: async (initData: string): Promise<ClubDirectoryEntry[]> => {
+    const response = await apiInstance.post<ClubDirectoryEntry[]>(
+      API_ENDPOINTS.club.appDirectory,
+      { init_data: initData },
+    );
+    return response.data;
+  },
+
+  request: async (
+    initData: string,
+    payload: { type: ClubRequestType; item?: string; text?: string },
+  ): Promise<{ number: number }> => {
+    const response = await apiInstance.post<{ number: number }>(API_ENDPOINTS.club.appRequest, {
+      init_data: initData,
+      ...payload,
     });
     return response.data;
   },

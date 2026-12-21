@@ -25,6 +25,7 @@ import {
   nextPeriod,
   paysFounderPrice,
 } from "./club-pricing";
+import { ClubCabinetService } from "./club-cabinet.service";
 import { TelegramService } from "./telegram.service";
 
 export const CLUB_ORDER_PREFIX = "club-";
@@ -84,7 +85,7 @@ export type ClubAppProfile = {
   club_url: string;
 };
 
-type TelegramUser = { id: number; username?: string; first_name?: string };
+type TelegramUser = { id: number; username?: string; first_name?: string; is_bot?: boolean };
 
 export type TelegramUpdate = {
   message?: {
@@ -94,6 +95,8 @@ export type TelegramUpdate = {
     text?: string;
     /** Кружочок. Анна пересилає свій боту, щоб отримати його id для привітання. */
     video_note?: { file_id: string };
+    /** Голосове. У коментарях каналу за нього 🥨. */
+    voice?: { file_id: string };
     /** Службові повідомлення групи: хтось зайшов, вийшов, змінили назву, фото чи закріп. */
     new_chat_members?: TelegramUser[];
     left_chat_member?: TelegramUser;
@@ -123,6 +126,7 @@ export class ClubService {
     private readonly telegram: TelegramService,
     private readonly mailer: MailerService,
     private readonly brevo: BrevoService,
+    private readonly cabinet: ClubCabinetService,
   ) {}
 
   // ---------------------------------------------------------------- продаж
@@ -595,7 +599,26 @@ export class ClubService {
     now: Date,
   ): Promise<void> {
     if (await this.hideServiceMessage(message)) return;
-    if (message.chat.type !== "private" || !message.from) return;
+    if (!message.from) return;
+    if (message.chat.type !== "private") {
+      /** Голосове або кружочок у коментарях каналу: брецелі за практику. */
+      if ((message.voice || message.video_note) && !message.from.is_bot) {
+        await this.cabinet.onGroupVoice(BigInt(message.from.id), now);
+      }
+      return;
+    }
+    const command = message.text?.trim() ?? "";
+    if (command === "/id") {
+      await this.telegram.sendMessage(message.from.id, `Твій Telegram id: ${message.from.id}`);
+      return;
+    }
+    if (command.startsWith("/") && !command.startsWith("/start")) {
+      const reply = await this.cabinet.handleAdminCommand(BigInt(message.from.id), command, now);
+      if (reply) {
+        await this.telegram.sendMessage(message.from.id, reply);
+        return;
+      }
+    }
     if (message.video_note?.file_id) {
       await this.telegram.sendMessage(
         message.from.id,
@@ -608,6 +631,13 @@ export class ClubService {
 
     const code = text.split(/\s+/)[1];
     const userId = BigInt(message.from.id);
+
+    /** Посилання-запрошення від учасника: t.me/<бот>?start=ref_<id>. */
+    if (code?.startsWith("ref_")) {
+      await this.cabinet.rememberReferral(userId, code.slice(4));
+      await this.telegram.sendMessage(userId, CLUB_MESSAGES.invited(this.clubUrl()));
+      return;
+    }
 
     if (!code) {
       const member = await this.prisma.clubMember.findUnique({
@@ -657,7 +687,10 @@ export class ClubService {
       }
     }
 
-    await this.greetMember(member, userId, now);
+    /** Якщо людину запросив учасник: їй +7 днів, йому брецелі. */
+    await this.cabinet.settleReferral(member.id, userId, now);
+    const fresh = await this.prisma.clubMember.findUnique({ where: { id: member.id } });
+    await this.greetMember(fresh ?? member, userId, now);
   }
 
   /**

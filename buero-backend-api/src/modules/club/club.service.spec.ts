@@ -176,6 +176,13 @@ function build(
     trackEvent: jest.fn().mockResolvedValue(true),
   };
 
+  const cabinet = {
+    onGroupVoice: jest.fn().mockResolvedValue(undefined),
+    handleAdminCommand: jest.fn().mockResolvedValue(null),
+    rememberReferral: jest.fn().mockResolvedValue(true),
+    settleReferral: jest.fn().mockResolvedValue(undefined),
+  };
+
   const service = new ClubService(
     prisma,
     config as any,
@@ -183,8 +190,9 @@ function build(
     telegram as any,
     mailer as any,
     brevo as any,
+    cabinet as any,
   );
-  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments };
+  return { service, prisma, telegram, mailer, brevo, wayForPay, members, payments, cabinet };
 }
 
 describe("ClubService", () => {
@@ -449,6 +457,32 @@ describe("ClubService", () => {
     await service.markRefunded("club-r", opening);
     expect(members[0].founder).toBe(false);
     expect((await service.getOffer(opening)).founder_gift_left).toBe(30);
+  });
+
+  it("gives voices in channel comments to the cabinet and remembers invitations", async () => {
+    const { service, cabinet, telegram } = build();
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: -100777, type: "supergroup" }, from: { id: 42 }, voice: { file_id: "v" } } },
+      opening,
+    );
+    expect(cabinet.onGroupVoice).toHaveBeenCalledWith(BigInt(42), opening);
+
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 9, type: "private" }, from: { id: 9 }, text: "/start ref_m1" } },
+      opening,
+    );
+    expect(cabinet.rememberReferral).toHaveBeenCalledWith(BigInt(9), "m1");
+    expect(telegram.sendMessage.mock.calls[0][1]).toContain("запросили");
+  });
+
+  it("answers admin commands through the cabinet", async () => {
+    const { service, cabinet, telegram } = build();
+    cabinet.handleAdminCommand.mockResolvedValueOnce("Нараховано");
+    await service.handleTelegramUpdate(
+      { message: { chat: { id: 5, type: "private" }, from: { id: 5 }, text: "/zoom @olya" } },
+      opening,
+    );
+    expect(telegram.sendMessage).toHaveBeenCalledWith(5, "Нараховано");
   });
 
   it("binds Telegram on /start and sends a join link", async () => {

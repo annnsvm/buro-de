@@ -150,6 +150,11 @@ export const API_ENDPOINTS = {
     checkout: '/club/checkout',
     status: '/club/checkout/status',
     appMe: '/club/app/me',
+    appCabinet: '/club/app/cabinet',
+    appRoute: '/club/app/route',
+    appProfile: '/club/app/profile',
+    appDirectory: '/club/app/directory',
+    appRequest: '/club/app/request',
   },
 } as const;
 

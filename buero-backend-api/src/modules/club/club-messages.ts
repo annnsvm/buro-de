@@ -36,6 +36,9 @@ export const CLUB_MESSAGES = {
   videoNoteId: (fileId: string) =>
     `Кружочок отримав) Щоб бот надсилав його кожному новому учаснику, встав цей рядок у TELEGRAM_WELCOME_VIDEO_NOTE на Render:\n\n${fileId}`,
 
+  invited: (clubUrl: string) =>
+    `Привіт! Тебе запросили в Büro.de Klub)\n\nТут ми щотижня репетируємо німецьке життя: лікар, Amt, робота, сусіди. Оплати участь на сайті і повернись сюди з кнопкою після оплати. Від друга тобі +7 днів клубу в подарунок:\n${clubUrl}`,
+
   startWithoutCode: (clubUrl: string) =>
     `Привіт! Це бот Büro.de Klub)\n\nЩоб зайти в клуб, оплати участь на сайті, і бот одразу дасть тобі посилання в закритий канал:\n${clubUrl}`,
 
