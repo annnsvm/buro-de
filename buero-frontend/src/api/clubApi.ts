@@ -69,7 +69,15 @@ export type ClubCabinet = {
   level: number;
   level_key: string;
   paid_months: number;
-  levels: { level: number; key: string; secret: boolean; open: boolean; claimed: boolean }[];
+  levels: {
+    level: number;
+    key: string;
+    secret: boolean;
+    open: boolean;
+    claimed: boolean;
+    /** Подарунок уже видано. Старий сервер поля не дає. */
+    received?: boolean;
+  }[];
   route_answers: Record<string, string> | null;
   profile: ClubCabinetProfile;
   history: { amount: number; kind: string; reason: string; at: string }[];

@@ -244,6 +244,10 @@ export class ClubCabinetService {
         claimed: requests.some(
           (r) => r.type === "reward" && r.item === String(item.level) && r.status !== "rejected",
         ),
+        /** Аня вже видала (або бот сам, рівень 1): у кабінеті «Отримано». */
+        received: requests.some(
+          (r) => r.type === "reward" && r.item === String(item.level) && r.status === "done",
+        ),
       })),
       route_answers: (member.routeAnswers as Record<string, string> | null) ?? null,
       profile: {
@@ -461,6 +465,16 @@ export class ClubCabinetService {
         where: { memberId: member.id, type, item: String(level), status: { not: "rejected" } },
       });
       if (existing) throw new ConflictException("Already claimed");
+
+      /** Подарунок рівня 1 бот видає сам, одразу: стікери та емодзі Бюрошки. */
+      if (level === 1) {
+        const request = await this.prisma.clubRequest.create({
+          data: { memberId: member.id, type, item: "1", text, status: "done", doneAt: now },
+        });
+        await this.sendLevelOneGift(member);
+        return { number: request.number };
+      }
+
       const request = await this.prisma.clubRequest.create({
         data: { memberId: member.id, type, item: String(level), text },
       });
@@ -472,6 +486,15 @@ export class ClubCabinetService {
     }
 
     throw new BadRequestException("Unknown request type");
+  }
+
+  /** Рівень 1: стікери та емодзі Бюрошки. Шпаргалки й так лежать у бібліотеці, їх тут не даємо. */
+  private async sendLevelOneGift(member: ClubMember): Promise<void> {
+    if (!member.telegramUserId) return;
+    await this.telegram.sendMessage(
+      member.telegramUserId,
+      "🎁 Подарунок рівня Neuling твій: Бюрошка тепер живе і в твоєму Telegram)\n\nСтікери: https://t.me/addstickers/BuroschkaStickers\nЕмодзі: https://t.me/addemoji/BuroschkaEmoji\n\nНатисни посилання і «Додати». Кидай Бюрошку в коментарі клубу, він це любить",
+    );
   }
 
   /** Брецелі, вже «заброньовані» заявками в магазині, які ще чекають Аню. */
@@ -715,7 +738,10 @@ export class ClubCabinetService {
           await this.award(request.memberId, -request.cost, "shop", `Магазин: ${request.item}`);
           await this.notifyMember(request.member, `Обмін ${number} готовий, Аня скоро напише)`);
         } else {
-          await this.notifyMember(request.member, `Подарунок рівня ${request.item} твій 🎁`);
+          await this.notifyMember(
+            request.member,
+            `🎁 Подарунок рівня ${request.item} твій! Аня надішле його тобі сюди особисто, якщо ще не надіслала)`,
+          );
         }
         return `Заявку ${number} виконано`;
       }

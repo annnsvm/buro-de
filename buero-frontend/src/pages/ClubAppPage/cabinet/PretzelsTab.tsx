@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Gift, Lock, Share2, Trophy } from 'lucide-react';
+import { Copy, Gift, Lock, Send, Trophy } from 'lucide-react';
 import type { ClubCabinet, ClubRequestType } from '@/api/clubApi';
 import { CARD, DARK_CARD, KICKER, formatBerlin } from './styles';
 import { SectionTitle } from './ui';
@@ -20,6 +20,18 @@ const PretzelsTab: React.FC<Props> = ({ cabinet, onRequest, share }) => {
   const locale = i18n.language ?? 'uk';
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  /** Копіюємо посилання завжди: у Telegram на Mac вікно «Поділитися» відкривається не скрізь. */
+  const copyInvite = async () => {
+    const message = `${t('clubCab.pretzels.inviteMessage')}\n${cabinet.referral_link}`;
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   const pending = cabinet.requests.filter((r) => r.status === 'pending');
   const reserved = pending.filter((r) => r.type === 'shop').reduce((sum, r) => sum + r.cost, 0);
@@ -86,22 +98,40 @@ const PretzelsTab: React.FC<Props> = ({ cabinet, onRequest, share }) => {
 
       {/* Запроси друга */}
       {cabinet.referral_link ? (
-        <section className={`${CARD} flex items-center gap-3`}>
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f5ede8] text-[var(--color-accent-primary)]">
-            <Gift size={22} aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-base font-bold">{t('clubCab.pretzels.invite')}</p>
-            <p className="text-xs text-black/55">{t('clubCab.pretzels.inviteText')}</p>
+        <section className={CARD}>
+          <div className="flex items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f5ede8] text-[var(--color-accent-primary)]">
+              <Gift size={22} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-base font-bold">{t('clubCab.pretzels.invite')}</p>
+              <p className="text-xs text-black/55">{t('clubCab.pretzels.inviteText')}</p>
+            </div>
           </div>
-          <button
-            type="button"
-            aria-label={t('clubCab.pretzels.share')}
-            onClick={() => share(cabinet.referral_link!, t('clubCab.pretzels.inviteText'))}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-primary)] text-white"
-          >
-            <Share2 size={18} aria-hidden />
-          </button>
+          <p className="mt-3 truncate rounded-2xl bg-[#f5ede8] px-3 py-2 text-xs font-semibold select-all">
+            {cabinet.referral_link}
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                void copyInvite();
+                share(cabinet.referral_link!, t('clubCab.pretzels.inviteMessage'));
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--color-accent-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-cod-gray-base)]"
+            >
+              <Send size={15} aria-hidden />
+              {t('clubCab.pretzels.share')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyInvite()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-full border border-black/15 px-3 py-2 text-sm font-semibold"
+            >
+              <Copy size={15} aria-hidden />
+              {copied ? t('clubCab.pretzels.copied') : t('clubCab.pretzels.copy')}
+            </button>
+          </div>
         </section>
       ) : null}
 
@@ -149,7 +179,11 @@ const PretzelsTab: React.FC<Props> = ({ cabinet, onRequest, share }) => {
                     onClick={() => void ask('reward', String(level.level))}
                     className="mt-2 w-full rounded-full bg-[var(--color-accent-primary)] px-3 py-2 text-sm font-semibold text-[var(--color-cod-gray-base)] disabled:bg-[#f5ede8] disabled:text-black/50"
                   >
-                    {level.claimed ? t('clubCab.pretzels.claimed') : t('clubCab.pretzels.claim')}
+                    {level.received
+                      ? t('clubCab.pretzels.received')
+                      : level.claimed
+                        ? t('clubCab.pretzels.claimed')
+                        : t('clubCab.pretzels.claim')}
                   </button>
                 ) : (
                   <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-black/45">

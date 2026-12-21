@@ -105,6 +105,7 @@ function build(opts: { members?: any[]; payments?: any[]; admins?: string } = {}
   const telegram = {
     verifyWebApp: jest.fn((data: string) => (data.startsWith("tg:") ? { id: Number(data.slice(3)) } : null)),
     sendMessage: jest.fn().mockResolvedValue({}),
+    sendDocument: jest.fn().mockResolvedValue({}),
     startLink: (code: string) => `https://t.me/BuroDeKlubBot?start=${code}`,
   };
   const config = { get: jest.fn((key: string) => (key === "TELEGRAM_ADMIN_IDS" ? (opts.admins ?? "1") : undefined)) };
@@ -242,5 +243,21 @@ describe("ClubCabinetService", () => {
       BadRequestException,
     );
     await expect(service.createRequest("tg:42", { type: "reward", item: "3" }, now)).resolves.toEqual({ number: 1 });
+  });
+
+  it("gives the level 1 gift right away: Büroschka stickers and emoji, no request for Anna", async () => {
+    const { service, telegram } = build({
+      members: [olya],
+      payments: [{ memberId: "olya", status: "paid", plan: "month" }],
+    });
+    await service.createRequest("tg:42", { type: "reward", item: "1" }, now);
+    const texts = telegram.sendMessage.mock.calls.map(([id, text]: any) => [id, text]);
+    expect(texts).toHaveLength(1);
+    expect(texts[0][0]).toBe(BigInt(42));
+    expect(texts[0][1]).toContain("addstickers/BuroschkaStickers");
+    expect(texts[0][1]).toContain("addemoji/BuroschkaEmoji");
+    await expect(service.createRequest("tg:42", { type: "reward", item: "1" }, now)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
   });
 });
