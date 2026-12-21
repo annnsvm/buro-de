@@ -23,7 +23,7 @@ import {
   currentSeason,
   levelForMonths,
 } from "./club-rewards";
-import { CHAIN_ADMIN_HELP } from "./club-chains.messages";
+import { ADMIN_HELP } from "./club-help";
 import { TelegramService } from "./telegram.service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -564,7 +564,7 @@ export class ClubCabinetService {
     switch (command) {
       case "/help":
       case "/admin":
-        return ADMIN_HELP + CHAIN_ADMIN_HELP;
+        return ADMIN_HELP;
 
       case "/b": {
         const [who, amountRaw, ...reason] = args;
@@ -729,22 +729,4 @@ export function berlinToUtc(date: string, time: string): Date | null {
   return new Date(guess.getTime() - (berlin.getTime() - utc.getTime()));
 }
 
-export const ADMIN_HELP = [
-  "Команди для Ані й Міші:",
-  "",
-  "/zoom @olya @ivan 12345 - були на зустрічі (+10 🥨 кожному)",
-  "/rol @olya Помилка тижня - роль на зустрічі (+20 🥨)",
-  "/drabyna @olya 3 - нова ступінь драбини (брецелі за ступені нараховуються самі)",
-  "/b @olya 30 за що - нарахувати (або /b @olya -30 списати)",
-  "/zayavky - заявки з кабінету (місії, магазин, подарунки)",
-  "/ok 12 - підтвердити заявку, /ni 12 причина - відхилити",
-  "/misiya текст - місія тижня в кабінеті",
-  "/zustrich 2027-01-10 18:00 - найближча зустріч (за Берліном)",
-  "/zapys 1 https://… - запис зустрічі тижня",
-  "",
-  "/dostup пошта 30 - відкрити клуб на 30 днів (3m = 3 місяці), продовжує, якщо доступ уже є",
-  "/zabraty @olya - закрити доступ і прибрати з каналу",
-  "/khto @olya - до якого числа доступ, брецелі",
-  "",
-  "Замість @username можна Telegram id або пошту.",
-].join("\n");
+export { ADMIN_HELP } from "./club-help";

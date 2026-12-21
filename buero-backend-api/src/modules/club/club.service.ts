@@ -27,6 +27,7 @@ import {
 } from "./club-pricing";
 import { ClubCabinetService } from "./club-cabinet.service";
 import { ClubChainsService } from "./club-chains.service";
+import { MEMBER_HELP } from "./club-help";
 import { LEVELS, LEVEL_GIFTS, levelForMonths } from "./club-rewards";
 import { TelegramService } from "./telegram.service";
 
@@ -642,6 +643,10 @@ export class ClubService {
         (await this.chains.handleAdminCommand(fromId, command, now));
       if (reply) {
         await this.telegram.sendMessage(message.from.id, reply);
+        return;
+      }
+      if (/^\/(help|admin)(@\w+)?$/i.test(command)) {
+        await this.telegram.sendMessage(message.from.id, MEMBER_HELP);
         return;
       }
     }

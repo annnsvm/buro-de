@@ -360,6 +360,17 @@ export class TelegramService {
    * Кнопка «Кабінет» у меню бота: відкриває особистий кабінет (Mini App) прямо в Telegram.
    * Ставимо при старті, щоб не налаштовувати руками в BotFather.
    */
+  /** Меню команд по кнопці «/». Без chatId - для всіх, з chatId - лише в чаті цієї людини. */
+  setCommands(
+    commands: { command: string; description: string }[],
+    chatId?: string,
+  ): Promise<unknown> {
+    return this.call("setMyCommands", {
+      commands,
+      scope: chatId ? { type: "chat", chat_id: chatId } : { type: "all_private_chats" },
+    });
+  }
+
   setMenuButton(url: string): Promise<unknown> {
     return this.call("setChatMenuButton", {
       menu_button: { type: "web_app", text: "Кабінет", web_app: { url } },
