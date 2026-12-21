@@ -36,7 +36,7 @@ import { UserService } from "../user/user.service";
 import { PaymentFulfillmentService } from "../subscriptions/payment-fulfillment.service";
 import {
   openingOffer,
-  PAID_SEAT,
+  paidSeatSince,
   type CoursePricing,
 } from "src/common/pricing/opening-offer";
 
@@ -132,7 +132,12 @@ export class CourseService {
        * зникає на сторінці, де студент власне натискає «купити».
        */
       const seatsTaken = await this.seatsTakenByCourse(
-        accesses.map((a) => a.courseId),
+        accesses.map((a) => ({
+          id: a.courseId,
+          openingStartedAt: (
+            a.course as { openingStartedAt?: Date | null } | null
+          )?.openingStartedAt,
+        })),
       );
       // A trial never lapses, so every access row stays in the list.
       return accesses.map((a) => ({
@@ -312,7 +317,12 @@ export class CourseService {
         access?.accessType === UserCourseAccessType.trial ? trialPartial : null,
       );
       const seatsTaken = await this.prisma.userCourseAccess.count({
-        where: { courseId: id, ...PAID_SEAT },
+        where: {
+          courseId: id,
+          ...paidSeatSince(
+            (course as { openingStartedAt?: Date | null }).openingStartedAt,
+          ),
+        },
       });
       const serialized = this.withOpeningOffer(
         this.serializeCourse(scoped),
@@ -555,6 +565,10 @@ export class CourseService {
         ...(dto.opening_seats !== undefined && {
           openingSeats: dto.opening_seats,
         }),
+          /** Курс, який народжується з пропозицією, рахує місця від своєї першої хвилини. */
+          ...(dto.opening_price != null &&
+            dto.opening_seats != null &&
+            dto.opening_seats > 0 && { openingStartedAt: new Date() }),
           isIntegration: dto.is_integration ?? false,
           ...(dto.level !== undefined && { level: dto.level }),
           ...(dto.level_to !== undefined && { levelTo: dto.level_to }),
@@ -616,6 +630,8 @@ export class CourseService {
           price: true,
           isPublished: true,
           durationHoursManual: true,
+          openingPrice: true,
+          openingSeats: true,
         },
       });
       if (!existing) {
@@ -637,6 +653,40 @@ export class CourseService {
       const automaticWrite = dto.duration_hours_manual === undefined;
       const keepTheirNumber = automaticWrite && existing.durationHoursManual;
 
+      /**
+       * Нова партія місць починається тієї хвилини, коли автор її зберіг.
+       *
+       * Зміною вважається інше число, а не сам факт запиту: редактор зберігає курс і
+       * просто на відкритті, і повторне збереження тих самих п'ятдесяти місць не повинно
+       * забувати тих, хто вже купив. Коли пропозиція зникає, дата теж зникає - інакше на
+       * курсі без знижки лишалася б межа, яку ніхто не бачить і яка колись дивно
+       * спрацює.
+       */
+      const offerAfter = {
+        price:
+          dto.opening_price !== undefined
+            ? dto.opening_price
+            : decimalToNumber(existing.openingPrice),
+        seats:
+          dto.opening_seats !== undefined
+            ? dto.opening_seats
+            : existing.openingSeats,
+      };
+      const offerChanged =
+        (dto.opening_price !== undefined &&
+          dto.opening_price !== decimalToNumber(existing.openingPrice)) ||
+        (dto.opening_seats !== undefined &&
+          dto.opening_seats !== existing.openingSeats);
+      const offerStandsNow =
+        offerAfter.price != null &&
+        offerAfter.seats != null &&
+        offerAfter.seats > 0;
+      const openingStartedAt = !offerChanged
+        ? undefined
+        : offerStandsNow
+          ? { openingStartedAt: new Date() }
+          : { openingStartedAt: null };
+
       const updateData: Record<string, unknown> = {
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.description !== undefined && {
@@ -653,6 +703,7 @@ export class CourseService {
         ...(dto.opening_seats !== undefined && {
           openingSeats: dto.opening_seats,
         }),
+        ...openingStartedAt,
         ...(dto.is_integration !== undefined && {
           isIntegration: dto.is_integration,
         }),
@@ -841,7 +892,7 @@ export class CourseService {
           }),
           this.countLessonsByCourseIds(),
         ]);
-      const seatsTaken = await this.seatsTakenByCourse(courses.map((c) => c.id));
+      const seatsTaken = await this.seatsTakenByCourse(courses);
       const list: CourseListItem[] = courses.map((c) => ({
         ...this.withOpeningOffer(
           this.serializeCourse(c as Record<string, unknown>),
@@ -1076,13 +1127,25 @@ export class CourseService {
    * доступи: той, кому викладачка відкрила курс руками, грошей не платив, і забирати
    * через нього місце в покупця було б неправдою просто в числі на сторінці.
    */
+  /**
+   * Скільки місць поточної партії вже зайнято, по курсах.
+   *
+   * Приймає курси, а не їхні ідентифікатори, бо межа в кожного своя: лічильник рахує
+   * покупки від тієї хвилини, коли автор відкрив саме цю партію місць. Один запит із
+   * `OR` замість запиту на курс - сторінка каталогу малює десяток карток одразу.
+   */
   private async seatsTakenByCourse(
-    courseIds: string[],
+    courses: { id: string; openingStartedAt?: Date | null }[],
   ): Promise<Map<string, number>> {
-    if (courseIds.length === 0) return new Map();
+    if (courses.length === 0) return new Map();
     const rows = await this.prisma.userCourseAccess.groupBy({
       by: ["courseId"],
-      where: { courseId: { in: courseIds }, ...PAID_SEAT },
+      where: {
+        OR: courses.map((course) => ({
+          courseId: course.id,
+          ...paidSeatSince(course.openingStartedAt),
+        })),
+      },
       _count: { _all: true },
     });
     return new Map(rows.map((row) => [row.courseId, row._count._all]));

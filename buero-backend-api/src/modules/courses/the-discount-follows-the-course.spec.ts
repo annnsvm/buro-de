@@ -24,6 +24,7 @@ describe("my courses", () => {
     price: 69,
     openingPrice: 49,
     openingSeats: 50,
+    openingStartedAt: new Date("2026-12-21T12:00:00.000Z"),
     level: "A1",
     durationHours: 10,
     imageUrl: null,
@@ -100,10 +101,54 @@ describe("my courses", () => {
   it("counts a seat only where there is a payment", async () => {
     await build(0);
     expect(lastGroupBy).toMatchObject({
-      where: expect.objectContaining({
-        accessType: "purchase",
-        paymentId: { not: null },
-      }),
+      where: {
+        OR: [
+          expect.objectContaining({
+            courseId: "c1",
+            accessType: "purchase",
+            paymentId: { not: null },
+          }),
+        ],
+      },
     });
+  });
+
+  /**
+   * І лише за поточну партію місць.
+   *
+   * Пропозиція відкриття - партія, яку авторка відкриває руками: «ось стільки людей
+   * отримають цю ціну». Поки лічильник брав усі покупки курсу від першого дня продажів,
+   * знижка на п'ять місць на курсі, який уже продавався сто разів, показувалася
+   * розкупленою ще до того, як її побачила перша людина.
+   */
+  it("counts only the purchases made since the offer was set", async () => {
+    await build(0);
+    const or = (lastGroupBy as { where: { OR: Record<string, unknown>[] } })
+      .where.OR;
+    expect(or).toHaveLength(1);
+    expect(or[0]).toMatchObject({
+      createdAt: { gte: new Date("2026-12-21T12:00:00.000Z") },
+    });
+  });
+
+  /**
+   * Курс без дати рахує все, як рахував до появи стовпця.
+   *
+   * Через API такого курсу не буває - і create, і update ставлять дату, - але тихо
+   * обнулити лічильник на курсі, якому дату не проставили, було б гірше за стару
+   * поведінку: знижку роздали б удруге.
+   */
+  it("falls back to counting everything when no start date is stored", async () => {
+    delete (course as { openingStartedAt?: Date }).openingStartedAt;
+    try {
+      await build(0);
+      const or = (lastGroupBy as { where: { OR: Record<string, unknown>[] } })
+        .where.OR;
+      expect(or[0]).not.toHaveProperty("createdAt");
+    } finally {
+      (course as { openingStartedAt?: Date }).openingStartedAt = new Date(
+        "2026-12-21T12:00:00.000Z",
+      );
+    }
   });
 });

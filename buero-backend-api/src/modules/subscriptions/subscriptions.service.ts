@@ -17,7 +17,10 @@ import {
   PAYMENT_STATUS,
   PaymentFulfillmentService,
 } from "./payment-fulfillment.service";
-import { PAID_SEAT, priceToCharge } from "src/common/pricing/opening-offer";
+import {
+  paidSeatSince,
+  priceToCharge,
+} from "src/common/pricing/opening-offer";
 
 /** Довгі User-Agent бувають, але зберігати більше немає сенсу. */
 const USER_AGENT_MAX_LENGTH = 512;
@@ -80,7 +83,10 @@ export class SubscriptionsService {
      * скінчилися - звичайну. Інакше сайт показував би одне число, а каса брала інше.
      */
     const seatsTaken = await this.prisma.userCourseAccess.count({
-      where: { courseId: dto.course_id, ...PAID_SEAT },
+      where: {
+        courseId: dto.course_id,
+        ...paidSeatSince(course.openingStartedAt),
+      },
     });
     const price = priceToCharge(course, seatsTaken);
     if (price == null || !Number.isFinite(price) || price <= 0) {
