@@ -44,6 +44,9 @@ const DEFAULT_SALES_OPEN_AT = "2027-01-05T09:00:00Z";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const berlinDate = (date: Date): string =>
+  new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(date);
+
 export type ClubCheckoutStatus = {
   status: "pending" | "paid" | "failed";
   paid_until: string | null;
@@ -629,6 +632,11 @@ export class ClubService {
       return;
     }
     if (command.startsWith("/") && !command.startsWith("/start")) {
+      const access = await this.handleAccessCommand(fromId, command, now);
+      if (access) {
+        await this.telegram.sendMessage(message.from.id, access);
+        return;
+      }
       const reply =
         (await this.cabinet.handleAdminCommand(fromId, command, now)) ??
         (await this.chains.handleAdminCommand(fromId, command, now));
@@ -953,6 +961,90 @@ export class ClubService {
     result.chains = await this.chains.run(now);
 
     return result;
+  }
+
+  // ---------------------------------------------------------------- доступ вручну
+
+  /**
+   * Аня видає, продовжує чи забирає доступ без оплати (подарунок, бартер, свої люди):
+   * /dostup olya@gmail.com 30, /dostup @olya 3m, /zabraty @olya, /khto @olya.
+   * Null - не адмін або не ця команда.
+   */
+  async handleAccessCommand(userId: bigint, text: string, now = new Date()): Promise<string | null> {
+    if (!this.cabinet.isAdmin(userId)) return null;
+    const [raw, who, period] = text.trim().split(/\s+/);
+    const command = raw.toLowerCase().replace(/@.*$/, "");
+    if (!["/dostup", "/zabraty", "/khto"].includes(command)) return null;
+    if (!who) {
+      return command === "/dostup"
+        ? "Формат: /dostup пошта 30 (днів) або /dostup @нік 3m (місяці)"
+        : `Формат: ${command} @нік або пошта`;
+    }
+
+    let member = await this.cabinet.findMember(who);
+    const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who);
+
+    if (command === "/khto") {
+      if (!member) return `Не знайшла ${who}`;
+      const active = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
+      return [
+        `${member.email}${member.telegramUsername ? `, @${member.telegramUsername}` : ""}`,
+        active ? `Доступ до ${berlinDate(member.paidUntil!)}` : "Доступу зараз немає",
+        member.telegramUserId ? "Telegram прив'язаний" : "Telegram ще не прив'язаний",
+        member.founder ? "Засновник" : "",
+        `Брецелі: ${member.pretzels}`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    if (command === "/zabraty") {
+      if (!member) return `Не знайшла ${who}`;
+      await this.prisma.clubMember.update({
+        where: { id: member.id },
+        data: { paidUntil: now, removedAt: now },
+      });
+      if (member.telegramUserId) await this.telegram.removeFromClub(member.telegramUserId);
+      await this.syncBrevo(member.email, { active: false, paidUntil: now, plan: null, founder: member.founder });
+      return `Доступ ${who} закрито${member.telegramUserId ? ", з каналу прибрано" : ""}. Людині нічого не писала`;
+    }
+
+    /** /dostup: 30 = днів, 3m = місяців (по 30 днів). */
+    const match = period?.match(/^(\d{1,3})(m|м)?$/i);
+    const days = match ? Number(match[1]) * (match[2] ? 30 : 1) : 0;
+    if (!days || days > 731) return "Формат: /dostup пошта 30 (днів) або /dostup @нік 3m (місяці)";
+
+    if (!member) {
+      if (!isEmail) return `Не знайшла ${who}. Для нової людини вкажи пошту: /dostup olya@gmail.com 30`;
+      member = await this.prisma.clubMember.create({
+        data: { email: who.toLowerCase(), joinCode: this.newJoinCode() },
+      });
+    }
+    const wasActive = Boolean(member.paidUntil && member.paidUntil.getTime() > now.getTime());
+    const base = wasActive ? member.paidUntil!.getTime() : now.getTime();
+    const until = new Date(base + days * DAY_MS);
+    await this.prisma.clubMember.update({
+      where: { id: member.id },
+      data: {
+        paidUntil: until,
+        reminder3SentAt: null,
+        reminder1SentAt: null,
+        removedAt: null,
+        winbackSentAt: null,
+      },
+    });
+    await this.syncBrevo(member.email, { active: true, paidUntil: until, plan: null, founder: member.founder });
+
+    if (member.telegramUserId) {
+      if (wasActive) {
+        await this.telegram.sendMessage(member.telegramUserId, CLUB_MESSAGES.giftExtended(until));
+      } else {
+        await this.sendJoinLink(member.telegramUserId, until);
+      }
+      return `Готово: ${who} у клубі до ${berlinDate(until)}. Бот уже написав людині${wasActive ? "" : " і дав посилання в канал"}`;
+    }
+    const link = this.telegram.startLink(member.joinCode);
+    return `Готово: ${who} у клубі до ${berlinDate(until)}.\n\nПерешли людині цей текст:\n\n${CLUB_MESSAGES.giftInvite(link ?? this.clubUrl())}`;
   }
 
   // ---------------------------------------------------------------- допоміжне

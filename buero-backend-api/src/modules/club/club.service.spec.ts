@@ -76,6 +76,11 @@ function build(
         members.push(created);
         return created;
       }),
+      create: jest.fn(async ({ data }: any) => {
+        const created = member({ id: `m${members.length + 1}`, ...data });
+        members.push(created);
+        return created;
+      }),
       update: jest.fn(async ({ where, data }: any) => {
         const found = findMember(where)!;
         Object.assign(found, data);
@@ -184,6 +189,13 @@ function build(
     paidMonths: jest.fn().mockResolvedValue(1),
     adminIds: jest.fn(() => (opts.env?.TELEGRAM_ADMIN_IDS ? [opts.env.TELEGRAM_ADMIN_IDS] : [])),
     isAdmin: jest.fn((id: bigint) => String(id) === opts.env?.TELEGRAM_ADMIN_IDS),
+    findMember: jest.fn(async (who: string) =>
+      members.find(
+        (m: any) =>
+          m.email === who.toLowerCase() ||
+          (m.telegramUsername && `@${m.telegramUsername}`.toLowerCase() === who.toLowerCase()),
+      ) ?? null,
+    ),
   };
   const chains = {
     run: jest.fn().mockResolvedValue({ rehearsal: 0, broadcast: 0, onboard: 0, renew: 0, season: 0 }),
@@ -629,5 +641,44 @@ describe("ClubService", () => {
     expect(() => service.assertCronSecret("wrong")).toThrow(UnauthorizedException);
     expect(() => service.assertCronSecret(undefined)).toThrow(UnauthorizedException);
     expect(() => service.assertCronSecret("s3cret")).not.toThrow();
+  });
+
+  describe("access by hand", () => {
+    const now = new Date("2027-01-10T10:00:00Z");
+    const admin = { env: { TELEGRAM_ADMIN_IDS: "900" } };
+
+    it("opens the club for a new email and gives a link to forward", async () => {
+      const { service, members } = build(admin);
+      const reply = await service.handleAccessCommand(BigInt(900), "/dostup Olya@Mail.com 30", now);
+      expect(members[0].email).toBe("olya@mail.com");
+      expect(members[0].paidUntil).toEqual(new Date(now.getTime() + 30 * 24 * 3600 * 1000));
+      expect(reply).toContain(`start=${members[0].joinCode}`);
+    });
+
+    it("extends an active member by months and tells them", async () => {
+      const until = new Date("2027-02-01T00:00:00Z");
+      const { service, members, telegram } = build({
+        ...admin,
+        members: [member({ telegramUserId: BigInt(5), telegramUsername: "olya", paidUntil: until })],
+      });
+      await service.handleAccessCommand(BigInt(900), "/dostup @olya 3m", now);
+      expect(members[0].paidUntil).toEqual(new Date(until.getTime() + 90 * 24 * 3600 * 1000));
+      expect(telegram.sendMessage).toHaveBeenCalledWith(BigInt(5), expect.stringContaining("продовжила"));
+    });
+
+    it("takes access away and removes from the channel", async () => {
+      const { service, members, telegram } = build({
+        ...admin,
+        members: [member({ telegramUserId: BigInt(5), telegramUsername: "olya", paidUntil: new Date("2027-02-01T00:00:00Z") })],
+      });
+      await service.handleAccessCommand(BigInt(900), "/zabraty @olya", now);
+      expect(members[0].paidUntil).toEqual(now);
+      expect(telegram.removeFromClub).toHaveBeenCalledWith(BigInt(5));
+    });
+
+    it("ignores non-admins", async () => {
+      const { service } = build(admin);
+      expect(await service.handleAccessCommand(BigInt(1), "/dostup a@b.com 30", now)).toBeNull();
+    });
   });
 });
