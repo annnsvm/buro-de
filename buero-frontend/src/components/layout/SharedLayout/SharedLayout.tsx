@@ -61,7 +61,7 @@ const SharedLayout = () => {
       {!hideFooter &&
         (isClubCheckout ? (
           <footer className="bg-[var(--color-cod-gray-dark)] text-[var(--color-neutral-white)]">
-            <FooterBottomBar />
+            <FooterBottomBar compact />
           </footer>
         ) : (
           <Footer />
