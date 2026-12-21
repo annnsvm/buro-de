@@ -511,7 +511,7 @@ describe("ClubService", () => {
     expect(members[0].telegramUserId).toBe(BigInt(42));
     expect(telegram.sendMessage).toHaveBeenCalledWith(
       BigInt(42),
-      expect.stringContaining("Ти в клубі"),
+      expect.stringContaining("Оплату бачу"),
       [{ text: "Увійти в клуб", url: "https://t.me/+invite" }],
     );
   });

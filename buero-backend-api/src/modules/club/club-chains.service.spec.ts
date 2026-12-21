@@ -220,9 +220,11 @@ describe("ClubChainsService: відкрита репетиція", () => {
 describe("ClubChainsService: онбординг", () => {
   it("starts once, then profile prompt, then jumps to the latest due day", async () => {
     const start = new Date("2027-01-10T10:00:00Z");
-    const { service, members, textsTo, telegram } = build({
+    const { service, members, textsTo, telegram, settings: mission } = build({
       members: [{ id: "m1", telegramUserId: BigInt(5), paidUntil: new Date("2027-04-10T00:00:00Z") }],
     });
+    const settingsReady = true;
+
     await service.startOnboarding(BigInt(5), start);
     await service.startOnboarding(BigInt(5), start);
     expect(textsTo(5)).toHaveLength(1);
@@ -233,10 +235,14 @@ describe("ClubChainsService: онбординг", () => {
     expect(textsTo(5)[1]).toContain("Хто є хто");
     expect(telegram.sendMessage.mock.calls[1][2][0].url).toContain("startapp=people");
 
+    expect(settingsReady).toBe(true);
     await service.run(new Date(start.getTime() + 3 * DAY + HOUR));
-    await service.run(new Date(start.getTime() + 3 * DAY + 2 * HOUR));
+    expect(textsTo(5)).toHaveLength(2);
+    mission.set("mission_text", "Подзвони в Praxis");
+    await service.run(new Date(start.getTime() + 4 * DAY + HOUR));
+    await service.run(new Date(start.getTime() + 4 * DAY + 2 * HOUR));
     expect(textsTo(5)).toHaveLength(3);
-    expect(textsTo(5)[2]).toContain("місію тижня");
+    expect(textsTo(5)[2]).toContain("в парі");
 
     await service.run(new Date(start.getTime() + 6 * DAY + HOUR));
     expect(textsTo(5)[3]).toContain("start=ref_m1");

@@ -328,13 +328,14 @@ export class ClubChainsService {
       }
       if (!(await this.claimStep(userId, "onboard", `d${day}`))) continue;
       const text = await this.onboardText(member, day);
+      if (!text) continue;
       await this.telegram.sendMessage(userId, text);
       sent++;
     }
     return sent;
   }
 
-  private async onboardText(member: ClubMember, day: number): Promise<string> {
+  private async onboardText(member: ClubMember, day: number): Promise<string | null> {
     const build = CHAIN_MESSAGES.onboardDays[day];
     if (day === 5) {
       const meeting = await this.cabinet.getSetting(SETTING_KEYS.nextMeeting);
@@ -344,6 +345,8 @@ export class ClubChainsService {
       return build(label);
     }
     if (day === 6) return build(this.telegram.startLink(`ref_${member.id}`) ?? this.clubUrl());
+    /** Місії ще немає (сезон не почався): про неї не питаємо. */
+    if (day === 3 && !(await this.cabinet.getSetting(SETTING_KEYS.mission))) return null;
     return build("");
   }
 
