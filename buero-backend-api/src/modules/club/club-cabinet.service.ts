@@ -24,7 +24,7 @@ import {
   levelForMonths,
 } from "./club-rewards";
 import { ADMIN_HELP } from "./club-help";
-import { TelegramService } from "./telegram.service";
+import { TelegramService, type InlineButton } from "./telegram.service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
@@ -34,6 +34,16 @@ const berlinDay = (date: Date): string =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(date);
 
 /** Понеділок поточного тижня за Берліном: місія тижня одна на тиждень. */
+/** Стан місії тижня за заявками цього тижня: жива заявка важливіша за відхилену. */
+export const missionStatus = (
+  rows: { status: string }[],
+): "none" | "pending" | "done" | "rejected" => {
+  if (rows.some((r) => r.status === "done")) return "done";
+  if (rows.some((r) => r.status === "pending")) return "pending";
+  if (rows.some((r) => r.status === "rejected")) return "rejected";
+  return "none";
+};
+
 export const missionWeekKey = (now: Date): string => {
   const day = new Date(`${berlinDay(now)}T12:00:00Z`);
   const shift = (day.getUTCDay() + 6) % 7;
@@ -122,10 +132,32 @@ export class ClubCabinetService {
     return this.adminIds().includes(String(userId));
   }
 
-  async notifyAdmins(text: string): Promise<void> {
+  async notifyAdmins(text: string, buttons?: InlineButton[]): Promise<void> {
     for (const id of this.adminIds()) {
-      await this.telegram.sendMessage(id, text);
+      await this.telegram.sendMessage(id, text, buttons);
     }
+  }
+
+  /**
+   * Кнопки під заявкою. Посилання «/ni 1» у тексті Telegram надсилає як голе «/ni», без
+   * номера, тож рішення приймаємо кнопками.
+   */
+  private requestButtons(number: number, okText: string, withReject = true): InlineButton[] {
+    return [
+      { text: okText, callback_data: `req:ok:${number}` },
+      ...(withReject ? [{ text: "❌ Відхилити", callback_data: `req:ni:${number}` }] : []),
+    ];
+  }
+
+  /** Натиснули кнопку під заявкою. Відповідь (текст) бот показує адміну. */
+  async handleRequestCallback(
+    userId: bigint,
+    data: string,
+    now = new Date(),
+  ): Promise<string | null> {
+    const [kind, action, number] = data.split(":");
+    if (kind !== "req" || !["ok", "ni"].includes(action) || !/^\d+$/.test(number ?? "")) return null;
+    return this.handleAdminCommand(userId, `/${action} ${number}`, now);
   }
 
   async getSetting(key: string): Promise<string | null> {
@@ -244,6 +276,8 @@ export class ClubCabinetService {
         sent: requests.some(
           (r) => r.type === "mission" && r.item === weekKey && r.status !== "rejected",
         ),
+        /** Що з місією цього тижня: none, pending, done або rejected (тоді можна надіслати знову). */
+        status: missionStatus(requests.filter((r) => r.type === "mission" && r.item === weekKey)),
         reward: PRETZELS.mission,
       },
       next_meeting_at: nextMeeting,
@@ -381,7 +415,8 @@ export class ClubCabinetService {
         data: { memberId: member.id, type, item, cost: PRETZELS.mission, text },
       });
       await this.notifyAdmins(
-        `⭐ Місія від ${who} (заявка ${request.number})\n\n«${text}»\n\nПідтвердити: /ok ${request.number}\nВідхилити: /ni ${request.number}`,
+        `⭐ Місія від ${who} (заявка ${request.number})\n\n«${text}»\n\nВідхилити з причиною: /ni ${request.number} і текст причини`,
+        this.requestButtons(request.number, "✅ Зарахувати"),
       );
       return { number: request.number };
     }
@@ -409,7 +444,8 @@ export class ClubCabinetService {
         data: { memberId: member.id, type, item: item.key, cost: item.cost, text },
       });
       await this.notifyAdmins(
-        `🥨 Обмін від ${who}: ${item.key} за ${item.cost} брецелів (заявка ${request.number})${text ? `\n\n«${text}»` : ""}\n\nВидала: /ok ${request.number}\nВідхилити: /ni ${request.number}`,
+        `🥨 Обмін від ${who}: ${item.key} за ${item.cost} брецелів (заявка ${request.number})${text ? `\n\n«${text}»` : ""}`,
+        this.requestButtons(request.number, "✅ Видала"),
       );
       return { number: request.number };
     }
@@ -429,7 +465,8 @@ export class ClubCabinetService {
         data: { memberId: member.id, type, item: String(level), text },
       });
       await this.notifyAdmins(
-        `🎁 ${who} забирає подарунок рівня ${level} ${target.key} (заявка ${request.number})\n\nВидала: /ok ${request.number}`,
+        `🎁 ${who} забирає подарунок рівня ${level} ${target.key} (заявка ${request.number})`,
+        this.requestButtons(request.number, "✅ Видала", false),
       );
       return { number: request.number };
     }
@@ -629,8 +666,21 @@ export class ClubCabinetService {
 
       case "/ok":
       case "/ni": {
-        const number = Number(args[0]);
-        if (!Number.isInteger(number)) return `Формат: ${command} 12`;
+        let number = Number(args[0]);
+        if (!args[0] || !Number.isInteger(number)) {
+          /** Без номера: якщо заявка чекає одна, беремо її; інакше показуємо список. */
+          const pending = await this.prisma.clubRequest.findMany({
+            where: { status: "pending" },
+            orderBy: { number: "asc" },
+            take: 2,
+          });
+          if (pending.length !== 1) {
+            return pending.length
+              ? `Заявок кілька, напиши з номером: ${command} 12. Усі заявки: /zayavky`
+              : "Нових заявок немає)";
+          }
+          number = pending[0].number;
+        }
         const request = await this.prisma.clubRequest.findUnique({
           where: { number },
           include: { member: true },
@@ -645,7 +695,9 @@ export class ClubCabinetService {
           const why = args.slice(1).join(" ");
           await this.notifyMember(
             request.member,
-            `Заявку ${number} поки не прийняли${why ? `: ${why}` : ""}. Якщо є питання, напиши Ані)`,
+            request.type === "mission"
+              ? `Місію поки не зарахували${why ? `: ${why}` : ""}. Спробуй ще раз і надішли новий звіт у кабінеті, кнопка вже знову там)`
+              : `Заявку ${number} поки не прийняли${why ? `: ${why}` : ""}. Якщо є питання, напиши Ані)`,
           );
           return `Заявку ${number} відхилено`;
         }

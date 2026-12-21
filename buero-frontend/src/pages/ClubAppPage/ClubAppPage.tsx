@@ -129,6 +129,15 @@ const ClubAppPage: React.FC = () => {
     }
   }, [webApp]);
 
+  /** Кабінет відкритий у фоні, поки Аня перевіряє місію: повернулись - підтягуємо свіже. */
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void reloadCabinet();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [reloadCabinet]);
+
   const loadDirectory = useCallback(
     () => (webApp?.initData ? clubApi.directory(webApp.initData) : Promise.resolve([])),
     [webApp],

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { BadRequestException, ConflictException } from "@nestjs/common";
-import { ClubCabinetService, berlinToUtc, ladderReward, missionWeekKey } from "./club-cabinet.service";
+import { ClubCabinetService, berlinToUtc, ladderReward, missionStatus, missionWeekKey } from "./club-cabinet.service";
 
 /**
  * Кабінет v3: брецелі мають нараховуватись рівно стільки, скільки обіцяно, а реальні речі
@@ -74,6 +74,7 @@ function build(opts: { members?: any[]; payments?: any[]; admins?: string } = {}
         return row;
       }),
       findFirst: jest.fn(async ({ where }: any) => requests.find((r) => match(r, where)) ?? null),
+      findMany: jest.fn(async ({ where, take }: any) => requests.filter((r) => match(r, where)).slice(0, take ?? 100)),
       findUnique: jest.fn(async ({ where }: any) => {
         const r = requests.find((x) => x.number === where.number);
         return r ? { ...r, member: members.find((m) => m.id === r.memberId) } : null;
@@ -156,11 +157,38 @@ describe("ClubCabinetService", () => {
       service.createRequest("tg:42", { type: "mission", text: "ще раз" }, now),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(members[0].pretzels).toBe(0);
-    expect(telegram.sendMessage.mock.calls[0][1]).toContain("/ok 1");
+    expect(telegram.sendMessage.mock.calls[0][2]).toEqual([
+      { text: "✅ Зарахувати", callback_data: "req:ok:1" },
+      { text: "❌ Відхилити", callback_data: "req:ni:1" },
+    ]);
 
-    const reply = await service.handleAdminCommand(BigInt(1), "/ok 1", now);
+    const reply = await service.handleRequestCallback(BigInt(1), "req:ok:1", now);
     expect(reply).toContain("виконано");
     expect(members[0].pretzels).toBe(50);
+  });
+
+  it("lets the member send the mission again after Anna rejects it", async () => {
+    const { service, telegram } = build({ members: [olya] });
+    await service.createRequest("tg:42", { type: "mission", text: "перша спроба" }, now);
+
+    /** Голе «/ni» з посилання в Telegram: одна заявка чекає, тож беремо її. */
+    expect(await service.handleAdminCommand(BigInt(1), "/ni", now)).toContain("відхилено");
+    const toMember = telegram.sendMessage.mock.calls.find(([id]: any) => id === BigInt(42));
+    expect(toMember[1]).toContain("надішли новий звіт");
+
+    await expect(
+      service.createRequest("tg:42", { type: "mission", text: "друга спроба" }, now),
+    ).resolves.toMatchObject({ number: 2 });
+    expect(missionStatus([{ status: "rejected" }])).toBe("rejected");
+    expect(missionStatus([{ status: "rejected" }, { status: "pending" }])).toBe("pending");
+    expect(missionStatus([{ status: "done" }])).toBe("done");
+  });
+
+  it("asks for a number when several requests wait", async () => {
+    const { service } = build({ members: [{ ...olya, pretzels: 900 }] });
+    await service.createRequest("tg:42", { type: "mission", text: "місія" }, now);
+    await service.createRequest("tg:42", { type: "shop", item: "streakFreeze" }, now);
+    expect(await service.handleAdminCommand(BigInt(1), "/ok", now)).toContain("кілька");
   });
 
   it("does not sell what the pretzels cannot cover and limits expensive items", async () => {
