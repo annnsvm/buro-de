@@ -31,6 +31,8 @@ export type ClubAppProfile = {
   period_start?: string | null;
   renew_url: string;
   club_url: string;
+  /** Запис на урок 1 на 1 (Cal.com). Старий сервер поля не дає. */
+  private_lesson_url?: string | null;
 };
 
 export type ClubCheckoutStatus = {

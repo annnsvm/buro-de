@@ -107,6 +107,9 @@ const ClubAppPage: React.FC = () => {
   const [now] = useState(() => Date.now());
   /** Відкрита шторка: тиждень (week1…) або плитка бібліотеки. */
   const [sheet, setSheet] = useState<string | null>(null);
+  /** Остання ссилка, яку людина відкривала: запасний варіант, якщо Telegram її не відкрив. */
+  const [linkHelp, setLinkHelp] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
   /** Кабінет v3: брецелі, рівні, місія. Якщо сервер ще старий, лишаються старі розділи. */
   const [cabinet, setCabinet] = useState<ClubCabinet | null>(null);
   const [tab, setTab] = useState<Tab>(() => {
@@ -188,16 +191,60 @@ const ClubAppPage: React.FC = () => {
     };
   }, []);
 
+  /**
+   * Telegram відкриває посилання не в усіх застосунках однаково, а буває й мовчки ігнорує.
+   * Тому після натискання ще кілька секунд показуємо плашку «Відкрити тут»: звичайний
+   * перехід усередині кабінету, який працює завжди.
+   */
   const open = (url: string) => {
     const absolute = url.startsWith('http') ? url : `${SITE}${url}`;
-    if (webApp) webApp.openLink(absolute);
-    else window.open(absolute, '_blank', 'noopener');
+    setLinkHelp(absolute);
+    setLinkCopied(false);
+    try {
+      if (webApp) webApp.openLink(absolute);
+      else window.open(absolute, '_blank', 'noopener');
+    } catch {
+      void 0;
+    }
   };
 
   /** Посилання t.me відкриваємо всередині Telegram, а не в браузері. */
   const openTelegram = (url: string) => {
-    if (webApp?.openTelegramLink) webApp.openTelegramLink(url);
-    else open(url);
+    if (!webApp?.openTelegramLink) {
+      open(url);
+      return;
+    }
+    setLinkHelp(url);
+    setLinkCopied(false);
+    try {
+      webApp.openTelegramLink(url);
+    } catch {
+      void 0;
+    }
+  };
+
+  useEffect(() => {
+    if (!linkHelp) return;
+    const timer = window.setTimeout(() => setLinkHelp(null), 12000);
+    /** Посилання відкрилось і Telegram сховав кабінет: плашка вже не потрібна. */
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') setLinkHelp(null);
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onHidden);
+    };
+  }, [linkHelp]);
+
+  const copyLink = async () => {
+    if (!linkHelp) return;
+    try {
+      await navigator.clipboard.writeText(linkHelp);
+      setLinkCopied(true);
+    } catch {
+      setLinkCopied(false);
+    }
   };
 
   const share = (url: string, text: string) =>
@@ -888,11 +935,35 @@ const ClubAppPage: React.FC = () => {
                 {profile.half_lesson_gift ? (
                   <p className="mt-2 text-base text-black/75">{t('clubApp.halfGift')}</p>
                 ) : null}
-                <button type="button" className={`${button} mt-4`} onClick={() => open('/courses')}>
+                <button
+                  type="button"
+                  className={`${button} mt-4`}
+                  onClick={() => open(profile.private_lesson_url ?? '/courses')}
+                >
                   {t('clubApp.privateLesson')}
                 </button>
               </>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+      {linkHelp ? (
+        <div className="fixed inset-x-3 bottom-24 z-[60] mx-auto max-w-md rounded-3xl bg-[var(--color-cod-gray-base)] p-4 text-white shadow-2xl">
+          <p className="text-sm">{t('clubApp.linkHelp')}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <a
+              href={linkHelp}
+              className="rounded-full bg-[var(--color-accent-primary)] px-3 py-2 text-center text-sm font-semibold text-[var(--color-cod-gray-base)]"
+            >
+              {t('clubApp.linkOpenHere')}
+            </a>
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              className="rounded-full border border-white/30 px-3 py-2 text-sm font-semibold"
+            >
+              {linkCopied ? t('clubApp.linkCopied') : t('clubApp.linkCopy')}
+            </button>
           </div>
         </div>
       ) : null}

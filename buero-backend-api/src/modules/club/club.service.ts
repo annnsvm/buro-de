@@ -89,6 +89,8 @@ export type ClubAppProfile = {
   period_start: string | null;
   renew_url: string;
   club_url: string;
+  /** Запис на урок 1 на 1 (Cal.com) зі змінної CLUB_PRIVATE_LESSON_URL. Поки її немає, null. */
+  private_lesson_url: string | null;
 };
 
 type TelegramUser = { id: number; username?: string; first_name?: string; is_bot?: boolean };
@@ -206,6 +208,7 @@ export class ClubService {
       first_name: user.first_name ?? null,
       renew_url: `${this.clubUrl()}?renew=1`,
       club_url: this.clubUrl(),
+      private_lesson_url: this.privateLessonUrl(),
     };
     const member = await this.prisma.clubMember.findUnique({
       where: { telegramUserId: BigInt(user.id) },
@@ -245,6 +248,11 @@ export class ClubService {
       half_lesson_gift: Boolean(half),
       period_start: last?.periodStart?.toISOString() ?? null,
     };
+  }
+
+  private privateLessonUrl(): string | null {
+    const url = this.config.get<string>("CLUB_PRIVATE_LESSON_URL")?.trim();
+    return url && /^https:\/\//.test(url) ? url : null;
   }
 
   private foundersSoFar(): Promise<number> {

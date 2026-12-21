@@ -1065,6 +1065,10 @@
     "promo": "Promotions"
   },
   "clubApp": {
+    "linkHelp": "Сторінка не відкрилась? Відкрий її тут, у кабінеті, або скопіюй посилання",
+    "linkOpenHere": "Відкрити тут",
+    "linkCopy": "Скопіювати",
+    "linkCopied": "Скопійовано",
     "loading": "Opening your cabinet…",
     "outside": "The cabinet opens in Telegram: go to @BuroDeKlubBot and tap \"Кабінет\" at the bottom.",
     "error": "Could not load the cabinet. Close it and open it again.",
