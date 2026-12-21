@@ -21,6 +21,9 @@ const PLAN_ORDER: ClubPlan[] = ['quarter', 'half', 'month'];
 /** Скільки засновників отримують 15 хвилин у Zoom. */
 const FOUNDER_GIFT_TOTAL = 30;
 
+/** На скільки Бюрошка виглядає над карткою з цінами (його висота мінус відступ картки). */
+const MASCOT_OVERHANG = 96;
+
 /** Найменший масштаб: далі текст стає задрібним, і краще вже прокрутити. */
 const MIN_FIT_SCALE = 0.5;
 
@@ -136,6 +139,12 @@ const ClubPage: React.FC = () => {
   const plans = offer ? PLAN_ORDER.filter((key) => typeof offer.prices[key] === 'number') : [];
   const priceOf = (key: ClubPlan) => offer?.prices[key] ?? 0;
   const { outerRef, innerRef, fit } = useFitToViewport([offer, showForm]);
+  /** Чи вміщається Бюрошка над карткою з цінами всередині блоку, не заходячи на лого. */
+  const mascotRoom =
+    showForm &&
+    fit.available > 0 &&
+    fit.scale === 1 &&
+    fit.available >= fit.natural + MASCOT_OVERHANG;
   /** Купон показуємо, поки діє ціна засновника; коли місця скінчились, він «погашений». */
   const showGift = Boolean(
     offer?.founder && !closed && typeof offer.founder_gift_left === 'number',
@@ -144,9 +153,7 @@ const ClubPage: React.FC = () => {
   const giftGone = showGift && giftLeft === 0;
 
   return (
-    <Section
-      className="bg-[var(--color-cod-gray-base)] pt-24 pb-20 text-white lg:pt-[5.25rem] lg:pb-4"
-    >
+    <Section className="bg-[var(--color-cod-gray-base)] pt-24 pb-20 text-white lg:pt-[5.25rem] lg:pb-4">
       <div
         ref={outerRef}
         style={
@@ -155,12 +162,15 @@ const ClubPage: React.FC = () => {
                 height: fit.available,
                 display: 'flex',
                 flexDirection: 'column',
-                /* З цінами блоки притиснуті донизу, Бюрошка може піднятися до рівня лого. */
-                justifyContent: showForm ? 'flex-end' : fit.height ? 'flex-start' : 'center',
+                /* Місця вдосталь: блоки разом з Бюрошкою посередині. Тісно: з цінами
+                   притискаємо донизу, і Бюрошка може піднятися до рівня лого. */
+                justifyContent:
+                  showForm && !mascotRoom ? 'flex-end' : fit.height ? 'flex-start' : 'center',
               }
             : undefined
         }
       >
+        {mascotRoom ? <div aria-hidden style={{ height: MASCOT_OVERHANG, flexShrink: 0 }} /> : null}
         <div
           ref={innerRef}
           style={
@@ -184,7 +194,7 @@ const ClubPage: React.FC = () => {
               <p className="text-xs font-bold tracking-[0.14em] text-[var(--color-accent-primary)] uppercase">
                 {t('clubPage.kicker')}
               </p>
-              <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] lg:text-[clamp(2rem,min(4.2vw,7.5vh),3.25rem)] leading-[1.05] font-bold tracking-[-0.04em]">
+              <h1 className="font-[family-name:var(--font-heading)] text-[clamp(2rem,4.5vw,3.25rem)] leading-[1.05] font-bold tracking-[-0.04em] lg:text-[clamp(2rem,min(4.2vw,7.5vh),3.25rem)]">
                 {t('clubPage.title')}
               </h1>
               <p className="max-w-[38rem] text-[1.1rem] leading-[1.55] text-white/80">
