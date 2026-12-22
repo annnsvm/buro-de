@@ -46,15 +46,15 @@ export function buildClubPaidEmail(opts: {
   const giftLines: string[] = [];
   if (opts.gifts?.founderZoom) {
     giftLines.push(
-      "Ти серед перших 30 засновників, тому тобі 15 хвилин у Zoom з Анею або Мішею: перевіримо рівень і скажемо, з яких уроків курсу почати.",
+      "Ти серед перших 30 засновників, тому тобі 15 хвилин у Zoom з Анею або Мішею: перевіримо рівень і скажемо, з яких уроків курсу почати. Посилання на запис бот надішле тобі в Telegram, щойно ти зайдеш у клуб.",
     );
   }
   if (opts.gifts?.halfLesson) {
-    giftLines.push("До тарифу на пів року - індивідуальний урок на 30 хвилин.");
+    giftLines.push(
+      "До тарифу на пів року - індивідуальний урок на 30 хвилин. Щоб обрати для нього час, просто відповідай на цей лист або напиши на burode452@gmail.com.",
+    );
   }
-  const giftNote = giftLines.length
-    ? `${giftLines.join(" ")} Щоб обрати час, просто відповідай на цей лист або напиши на burode452@gmail.com.`
-    : null;
+  const giftNote = giftLines.length ? giftLines.join(" ") : null;
 
   const parts = [paragraph(intro)];
   if (!opts.renewal) {

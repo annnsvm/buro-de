@@ -1240,6 +1240,9 @@ model ClubMember {
   churnReason      String?   @map("churn_reason")
   /// Через 30 днів без продовження рівень і брецелі згорають: рахуємо місяці лише після цієї дати.
   progressResetAt  DateTime? @map("progress_reset_at")
+  /// Подарунок першим 30 засновникам: 15 хв у Zoom. Коли людина його отримала і коли бот надіслав посилання на запис.
+  founderGiftAt    DateTime? @map("founder_gift_at")
+  founderGiftSentAt DateTime? @map("founder_gift_sent_at")
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
