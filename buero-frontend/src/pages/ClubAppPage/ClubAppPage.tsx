@@ -198,6 +198,14 @@ const ClubAppPage: React.FC = () => {
    */
   const open = (url: string) => {
     const absolute = url.startsWith('http') ? url : `${SITE}${url}`;
+    /**
+     * Наш сайт відкриваємо просто тут, у кабінеті: у Telegram openLink для нього мовчки не
+     * спрацьовує, а звичайний перехід працює завжди. Чужі сайти (Cal.com, Zoom) - як раніше.
+     */
+    if (webApp && /^https:\/\/(www\.)?buro-de\.com\//.test(absolute)) {
+      window.location.assign(absolute.replace('://www.', '://'));
+      return;
+    }
     setLinkHelp(absolute);
     setLinkCopied(false);
     try {
