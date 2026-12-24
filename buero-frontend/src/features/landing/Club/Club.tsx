@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, CornerRightUp } from 'lucide-react';
 import { Container, Section, SectionTitle } from '@/components/layout';
@@ -12,10 +12,10 @@ import {
   CLUB_FOUNDER_QUARTER_PRICE_EUR,
   CLUB_REGULAR_PRICE_EUR,
   CLUB_REGULAR_QUARTER_PRICE_EUR,
-  CLUB_PUBLIC_SALES_FROM,
-  CLUB_PUBLIC_SALES_UNTIL,
+  CLUB_EARLY_ACCESS_HOURS,
   CLUB_TELEGRAM_URL,
 } from '@/helpers/clubLinks';
+import { clubApi } from '@/api/clubApi';
 import Reveal from '../shared/Reveal';
 
 const ITEM_KEYS = ['clubItemSpeaking', 'clubItemDaily', 'clubItemTopics', 'clubItemPeople'] as const;
@@ -47,10 +47,26 @@ const formatEur = (value: number, locale: string) =>
 const Club: React.FC = () => {
   const { t, i18n } = useTranslation();
   const locale = i18n.language ?? 'uk';
-  const [salesOpen] = useState(() => {
-    const now = Date.now();
-    return now >= CLUB_PUBLIC_SALES_FROM.getTime() && now <= CLUB_PUBLIC_SALES_UNTIL.getTime();
-  });
+  /**
+   * Чи вести на оплату, вирішує сервер: дата відкриття живе в Render, не в коді. Перші
+   * 48 годин після відкриття головна ще збирає лист очікування, бо це пріоритет для своїх.
+   */
+  const [salesOpen, setSalesOpen] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    clubApi
+      .getOffer()
+      .then((offer) => {
+        if (cancelled || !offer.sales_open || !offer.sales_open_at) return;
+        const publicFrom =
+          new Date(offer.sales_open_at).getTime() + CLUB_EARLY_ACCESS_HOURS * 60 * 60 * 1000;
+        setSalesOpen(Date.now() >= publicFrom);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <Section id="club" className="bg-[var(--color-cod-gray-base)] py-16 text-white sm:py-20">

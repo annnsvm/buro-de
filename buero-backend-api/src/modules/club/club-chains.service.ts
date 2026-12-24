@@ -1,14 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { type ClubMember } from "../../generated/prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { MailerService } from "../mail/mailer.service";
 import { ClubCabinetService } from "./club-cabinet.service";
 import {
-  BROADCASTS,
   CHAIN_MESSAGES,
-  REHEARSALS,
   type Rehearsal,
 } from "./club-chains.messages";
+import { broadcastsFrom, rehearsalsFrom } from "./club-dates";
+import { FOUNDER_DEADLINE } from "./club-pricing";
 import { SEASONS, SEASON_PASS, SETTING_KEYS } from "./club-rewards";
 import { TelegramService } from "./telegram.service";
 
@@ -80,7 +81,13 @@ export class ClubChainsService {
     private readonly telegram: TelegramService,
     private readonly mailer: MailerService,
     private readonly cabinet: ClubCabinetService,
+    private readonly config: ConfigService,
   ) {}
+
+  /** Репетиції й розсилки беремо зі змінних Render щоразу: дати можна посунути без релізу. */
+  private rehearsals(): Rehearsal[] {
+    return rehearsalsFrom(this.config);
+  }
 
   private clubUrl(): string {
     return `${this.mailer.getSiteUrl().replace(/\/$/, "")}/club`;
@@ -118,7 +125,7 @@ export class ClubChainsService {
   /** Найближча репетиція, на яку ще можна прийти (до кінця 45 хвилин). */
   rehearsalFor(now: Date): Rehearsal | null {
     return (
-      REHEARSALS.find((rehearsal) => new Date(rehearsal.at).getTime() + 45 * MINUTE_MS > now.getTime()) ??
+      this.rehearsals().find((rehearsal) => new Date(rehearsal.at).getTime() + 45 * MINUTE_MS > now.getTime()) ??
       null
     );
   }
@@ -157,7 +164,7 @@ export class ClubChainsService {
   private async runRehearsals(now: Date): Promise<number> {
     let sent = 0;
     const zoomUrl = await this.cabinet.getSetting(REP_ZOOM_KEY);
-    for (const rehearsal of REHEARSALS) {
+    for (const rehearsal of this.rehearsals()) {
       const at = new Date(rehearsal.at).getTime();
       const t = now.getTime();
       if (t < at - DAY_MS || t > at + 2 * DAY_MS) continue;
@@ -211,7 +218,7 @@ export class ClubChainsService {
   /** Розсилки відкриття й закриття набору: всім з репетиції, хто ще не в клубі. */
   private async runBroadcasts(now: Date): Promise<number> {
     let sent = 0;
-    for (const broadcast of BROADCASTS) {
+    for (const broadcast of broadcastsFrom(this.config, FOUNDER_DEADLINE)) {
       const at = new Date(broadcast.at).getTime();
       if (now.getTime() < at || now.getTime() > at + 20 * HOUR_MS) continue;
       const leads = await this.prisma.clubLead.findMany({
@@ -231,7 +238,7 @@ export class ClubChainsService {
 
   /** /repbuly @olya 12345: хто був на останній репетиції. */
   async markRehearsalAttended(who: string[], now: Date): Promise<string> {
-    const rehearsal = [...REHEARSALS]
+    const rehearsal = [...this.rehearsals()]
       .reverse()
       .find((entry) => new Date(entry.at).getTime() - 2 * HOUR_MS <= now.getTime());
     if (!rehearsal) return "Репетицій ще не було";
@@ -259,7 +266,7 @@ export class ClubChainsService {
 
   async rehearsalStats(): Promise<string> {
     const lines: string[] = [];
-    for (const rehearsal of REHEARSALS) {
+    for (const rehearsal of this.rehearsals()) {
       const total = await this.prisma.clubLead.count({ where: { rehearsal: rehearsal.key } });
       const came = await this.prisma.clubLead.count({
         where: { rehearsal: rehearsal.key, attendedAt: { not: null } },

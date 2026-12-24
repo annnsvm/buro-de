@@ -26,6 +26,7 @@ import {
   paysFounderPrice,
 } from "./club-pricing";
 import { ClubCabinetService } from "./club-cabinet.service";
+import { salesCloseAtFrom, salesOpenAtFrom } from "./club-dates";
 import { ClubChainsService } from "./club-chains.service";
 import { MEMBER_HELP } from "./club-help";
 import { LEVELS, LEVEL_GIFTS, levelForMonths } from "./club-rewards";
@@ -41,7 +42,6 @@ export const CLUB_PAYMENT_STATUS = {
 } as const;
 
 /** Коли відкриваються продажі, якщо CLUB_SALES_OPEN_AT не задано: 05.01.2027, 10:00 за Берліном. */
-const DEFAULT_SALES_OPEN_AT = "2027-01-05T09:00:00Z";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -57,7 +57,8 @@ export type ClubCheckoutStatus = {
 export type ClubOffer = {
   /** Чи можна зараз купити новому учаснику. Продовжити учасник може й між вікнами. */
   sales_open: boolean;
-  sales_open_at: string;
+  /** Null - дату відкриття ще не оголосили. */
+  sales_open_at: string | null;
   /** Коли вікно закривається. Null - вікно без дати закриття. */
   sales_close_at: string | null;
   /** Вікно вже закрилося: на сторінці знову лист очікування і «продовжити» для учасників. */
@@ -147,12 +148,12 @@ export class ClubService {
 
   // ---------------------------------------------------------------- продаж
 
-  salesOpenAt(): Date {
-    const raw = this.config.get<string>("CLUB_SALES_OPEN_AT")?.trim();
-    const parsed = raw ? new Date(raw) : null;
-    return parsed && !Number.isNaN(parsed.getTime())
-      ? parsed
-      : new Date(DEFAULT_SALES_OPEN_AT);
+  /**
+   * Коли відкривається продаж: змінна CLUB_SALES_OPEN_AT у Render. Поки її немає, дати
+   * відкриття немає зовсім: продаж закритий, сторінка пише «скоро», без дати.
+   */
+  salesOpenAt(): Date | null {
+    return salesOpenAtFrom(this.config);
   }
 
   /**
@@ -164,16 +165,17 @@ export class ClubService {
    * продавати довше, ніж випадково закрити сторінку одразу після відкриття.
    */
   salesCloseAt(): Date | null {
-    const raw = this.config.get<string>("CLUB_SALES_CLOSE_AT")?.trim();
-    const parsed = raw ? new Date(raw) : null;
-    if (parsed && !Number.isNaN(parsed.getTime())) return parsed;
-    return this.salesOpenAt().getTime() < FOUNDER_DEADLINE.getTime() ? FOUNDER_DEADLINE : null;
+    const explicit = salesCloseAtFrom(this.config);
+    if (explicit) return explicit;
+    const openAt = this.salesOpenAt();
+    return openAt && openAt.getTime() < FOUNDER_DEADLINE.getTime() ? FOUNDER_DEADLINE : null;
   }
 
   private salesWindow(now: Date): { open: boolean; closed: boolean } {
     const closeAt = this.salesCloseAt();
     const closed = Boolean(closeAt && now.getTime() > closeAt.getTime());
-    return { open: now.getTime() >= this.salesOpenAt().getTime() && !closed, closed };
+    const openAt = this.salesOpenAt();
+    return { open: Boolean(openAt && now.getTime() >= openAt.getTime()) && !closed, closed };
   }
 
   /**
@@ -268,7 +270,7 @@ export class ClubService {
     const testPrice = this.testPrice();
     return {
       sales_open: window.open,
-      sales_open_at: openAt.toISOString(),
+      sales_open_at: openAt?.toISOString() ?? null,
       sales_close_at: closeAt?.toISOString() ?? null,
       sales_closed: window.closed,
       founder,

@@ -5,7 +5,8 @@ export type ClubPlan = 'month' | 'quarter' | 'half';
 
 export type ClubOffer = {
   sales_open: boolean;
-  sales_open_at: string;
+  /** Null: дату відкриття ще не оголосили, сторінка пише «скоро». */
+  sales_open_at: string | null;
   /** Коли закривається вікно продажів (старий бекенд цього поля не має). */
   sales_close_at?: string | null;
   /** Вікно вже закрилося: новим - лист очікування, учасникам - продовження. */
