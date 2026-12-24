@@ -1,4 +1,5 @@
-import { describe, expect, it, beforeAll } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach } from 'vitest';
+import { http, HttpResponse } from 'msw';
 import { screen } from '@testing-library/react';
 
 import Club from '@/features/landing/Club';
@@ -8,6 +9,8 @@ import {
 } from '@/helpers/clubLinks';
 import { i18nReady } from '@/i18n';
 import { renderWithProviders } from '../../../utils/renderWithProviders';
+import { TEST_API_BASE_URL } from '../../../constants';
+import { server } from '../../../mocks/server';
 
 beforeAll(async () => {
   class MockIntersectionObserver {
@@ -35,6 +38,15 @@ beforeAll(async () => {
 
 const formatEur = (value: number) =>
   new Intl.NumberFormat('uk-UA', { style: 'currency', currency: 'EUR' }).format(value);
+
+/** До відкриття сервер не має дати: продаж закритий, блок збирає лист очікування. */
+beforeEach(() => {
+  server.use(
+    http.get(`${TEST_API_BASE_URL}/club/offer`, () =>
+      HttpResponse.json({ sales_open: false, sales_open_at: null }),
+    ),
+  );
+});
 
 describe('Club section', () => {
   /**
@@ -86,7 +98,7 @@ describe('Club section', () => {
   it('keeps the middot out of the opening line', () => {
     renderWithProviders(<Club />);
 
-    expect(screen.getByText('Відкриття 5 січня, лист очікування')).toBeVisible();
+    expect(screen.getByText('Скоро відкриття, лист очікування')).toBeVisible();
     expect(document.body.textContent ?? '').not.toContain('·');
   });
 });
