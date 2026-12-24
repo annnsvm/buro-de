@@ -30,7 +30,7 @@ const match = (row: any, where: any = {}): boolean =>
     return value === cond;
   });
 
-function build(opts: { members?: any[]; leads?: any[]; logs?: any[] } = {}) {
+function build(opts: { members?: any[]; leads?: any[]; logs?: any[]; env?: Record<string, string> } = {}) {
   const members: any[] = (opts.members ?? []).map((m) => ({
     pretzels: 0,
     telegramUsername: null,
@@ -126,7 +126,13 @@ function build(opts: { members?: any[]; leads?: any[]; logs?: any[] } = {}) {
     }),
   };
 
-  const service = new ClubChainsService(prisma, telegram as any, mailer as any, cabinet as any);
+  const env: Record<string, string> = {
+    CLUB_SALES_OPEN_AT: "2027-01-05T10:00:00+01:00",
+    CLUB_REHEARSALS: "2027-01-03T10:00:00+01:00,2027-01-23T10:00:00+01:00",
+    ...(opts.env ?? {}),
+  };
+  const config = { get: (key: string) => env[key] };
+  const service = new ClubChainsService(prisma, telegram as any, mailer as any, cabinet as any, config as any);
   const textsTo = (id: number | bigint) =>
     telegram.sendMessage.mock.calls.filter((c) => String(c[0]) === String(id)).map((c) => c[1] as string);
   return { service, members, leads, steps, telegram, cabinet, settings, textsTo };

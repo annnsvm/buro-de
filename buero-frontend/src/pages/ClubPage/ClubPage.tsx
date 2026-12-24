@@ -322,9 +322,11 @@ const ClubPage: React.FC = () => {
                   ) : (
                     <>
                       <p className="text-lg font-semibold">
-                        {t('clubPage.opensOn', {
-                          date: formatBerlinDate(offer.sales_open_at, locale),
-                        })}
+                        {offer.sales_open_at
+                          ? t('clubPage.opensOn', {
+                              date: formatBerlinDate(offer.sales_open_at, locale),
+                            })
+                          : t('clubPage.opensSoon')}
                       </p>
                       <p className="text-white/80">
                         {t('clubPage.founderPreview', {
