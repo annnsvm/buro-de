@@ -89,6 +89,7 @@ Render PostgreSQL
 | `WAYFORPAY_CURRENCY` | Ні | `EUR` |
 | `WAYFORPAY_RETURN_URL` | Ні | типово `${WAYFORPAY_SERVICE_URL}/return` |
 | `CLOUDINARY_*` | Ні | обкладинки курсів і вкладення уроків. На Free-плані в Settings → Security увімкнути **Allow delivery of PDF and ZIP files**, інакше PDF/ZIP можуть не скачуватись |
+| `BUNNY_STORAGE_ZONE` / `BUNNY_STORAGE_PASSWORD` / `BUNNY_CDN_URL` | Ні | сховище Bunny.net замість Cloudinary; вмикається, коли задані всі три. Спершу `npm run media:copy-to-bunny`. `CLOUDINARY_CLOUD_NAME` не прибирати. На Static Site ще `VITE_MEDIA_URL` з тією самою адресою, що й `BUNNY_CDN_URL` |
 | `THROTTLE_TTL` / `THROTTLE_LIMIT` | Ні | `60` / `100` |
 | `TRIAL_DAYS` | Ні | `7` |
 | `SMTP_HOST` | Ні | `smtp.gmail.com` |

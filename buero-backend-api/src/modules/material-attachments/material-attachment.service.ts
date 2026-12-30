@@ -103,6 +103,8 @@ export class MaterialAttachmentService {
     const uploaded = await this.cloudinaryService.uploadFile(file.buffer, {
       folder: `materials/${materialId}`,
       publicId,
+      fileName: file.originalname,
+      mimeType: file.mimetype,
     });
 
     const nextOrderIndex = await this.nextOrderIndex(materialId);
@@ -223,7 +225,11 @@ export class MaterialAttachmentService {
       const [resourceType, ...publicIdParts] = existing.storageKey.split(":");
       const publicId = publicIdParts.join(":");
       if (resourceType && publicId) {
-        await this.cloudinaryService.destroyFile(publicId, resourceType);
+        await this.cloudinaryService.destroyFile(
+          publicId,
+          resourceType,
+          existing.url,
+        );
       }
     }
     await this.prisma.materialAttachment.delete({ where: { id: existing.id } });

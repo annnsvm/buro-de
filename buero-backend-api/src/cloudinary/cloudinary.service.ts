@@ -8,6 +8,12 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { v2 as cloudinary } from "cloudinary";
+import {
+  BunnyStorage,
+  readBunnyConfig,
+  shrinkCover,
+} from "../storage/bunny-storage";
+import { coverPath, mediaPathFor } from "../storage/media-path";
 
 export type UploadImageOptions = {
   /** Папка в Cloudinary Media Library, напр. courses */
@@ -19,6 +25,9 @@ export type UploadImageOptions = {
 export type UploadFileOptions = {
   folder: string;
   publicId: string;
+  /** Original name and type. Bunny tells the browser what a file is by its extension. */
+  fileName?: string | null;
+  mimeType?: string | null;
 };
 
 export type UploadedFileResult = {
@@ -47,13 +56,36 @@ const FORMAT_BY_MIME: Record<string, string> = {
   "application/vnd.ms-excel": "xls",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "text/plain": "txt",
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+  "audio/webm": "webm",
+  "video/webm": "webm",
+  "video/mp4": "mp4",
 };
+
+/** Marks a storage key as a path on Bunny; Cloudinary keys start with image, video or raw. */
+const BUNNY_KEY = "bunny";
 
 @Injectable()
 export class CloudinaryService implements OnModuleInit {
   private readonly logger = new Logger(CloudinaryService.name);
 
-  constructor(private readonly configService: ConfigService) {}
+  /**
+   * Set once Bunny is configured. New files then go there, and Cloudinary stays only as a
+   * second place to look for an old one. Without it everything works as it did before.
+   */
+  private readonly bunny: BunnyStorage | null;
+
+  constructor(private readonly configService: ConfigService) {
+    const config = readBunnyConfig((key) => configService.get<string>(key));
+    this.bunny = config ? new BunnyStorage(config) : null;
+  }
 
   onModuleInit(): void {
     const cloudName = this.configService.get<string>("CLOUDINARY_CLOUD_NAME");
@@ -61,6 +93,7 @@ export class CloudinaryService implements OnModuleInit {
     const apiSecret = this.configService.get<string>("CLOUDINARY_API_SECRET");
 
     if (!cloudName || !apiKey || !apiSecret) {
+      if (this.bunny) return;
       this.logger.warn(
         "Cloudinary не налаштовано (CLOUDINARY_CLOUD_NAME / CLOUDINARY_API_KEY / CLOUDINARY_API_SECRET). Завантаження обкладинок не працюватиме.",
       );
@@ -75,12 +108,14 @@ export class CloudinaryService implements OnModuleInit {
   }
 
   /**
-   * Завантажує зображення з буфера в Cloudinary, повертає secure_url.
+   * Завантажує обкладинку й повертає її адресу.
    */
   async uploadImage(
     buffer: Buffer,
     options: UploadImageOptions,
   ): Promise<string> {
+    if (this.bunny) return this.uploadCoverToBunny(this.bunny, buffer, options);
+
     const cloudName = this.configService.get<string>("CLOUDINARY_CLOUD_NAME");
     if (!cloudName) {
       throw new BadRequestException(
@@ -130,6 +165,8 @@ export class CloudinaryService implements OnModuleInit {
     buffer: Buffer,
     options: UploadFileOptions,
   ): Promise<UploadedFileResult> {
+    if (this.bunny) return this.uploadFileToBunny(this.bunny, buffer, options);
+
     const cloudName = this.configService.get<string>("CLOUDINARY_CLOUD_NAME");
     if (!cloudName) {
       throw new BadRequestException(
@@ -171,11 +208,81 @@ export class CloudinaryService implements OnModuleInit {
   }
 
   /**
+   * The name carries the moment of upload: the CDN keeps a file at an address it has seen, so
+   * a new cover under the old name would go on showing the old picture.
+   */
+  private async uploadCoverToBunny(
+    bunny: BunnyStorage,
+    buffer: Buffer,
+    options: UploadImageOptions,
+  ): Promise<string> {
+    let cover: Buffer;
+    try {
+      cover = await shrinkCover(buffer);
+    } catch (error) {
+      this.logger.warn("Cover could not be read as an image", error);
+      throw new BadRequestException("Не вдалося прочитати зображення");
+    }
+    try {
+      return await bunny.put(
+        coverPath(`${options.publicId}-${Date.now()}`),
+        cover,
+      );
+    } catch (error) {
+      this.logger.error("Bunny cover upload failed", error);
+      throw new InternalServerErrorException(
+        "Не вдалося завантажити зображення",
+      );
+    }
+  }
+
+  private async uploadFileToBunny(
+    bunny: BunnyStorage,
+    buffer: Buffer,
+    options: UploadFileOptions,
+  ): Promise<UploadedFileResult> {
+    const mimeType = options.mimeType?.split(";")[0].trim().toLowerCase() ?? null;
+    /**
+     * For sound the type wins over the name: the recorder calls every take `recording.webm`,
+     * and on an iPhone what is inside is MP4. Safari will not play one served as the other.
+     */
+    const format =
+      (mimeType && /^(audio|video)\//.test(mimeType) && FORMAT_BY_MIME[mimeType]) ||
+      this.fileFormat(options.fileName ?? null, mimeType);
+    const path = `files/${options.folder}/${options.publicId}${format ? `.${format}` : ""}`;
+    try {
+      const url = await bunny.put(path, buffer);
+      return { url, publicId: path, resourceType: BUNNY_KEY };
+    } catch (error) {
+      this.logger.error("Bunny file upload failed", error);
+      throw new InternalServerErrorException("Failed to upload the file");
+    }
+  }
+
+  /** Where the file is on Bunny: written down for a new one, worked out for a copied one. */
+  private bunnyPath(storageKey: string | null, url: string): string | null {
+    if (storageKey?.startsWith(`${BUNNY_KEY}:`)) {
+      return storageKey.slice(BUNNY_KEY.length + 1);
+    }
+    const cloudName = this.configService.get<string>("CLOUDINARY_CLOUD_NAME");
+    return cloudName ? mediaPathFor(url, cloudName) : null;
+  }
+
+  /**
    * Fetches file bytes for a lesson attachment.
    * Prefers Cloudinary's signed Admin download URL so PDFs/ZIPs still work
    * when public CDN delivery is restricted on the free plan.
    */
   async downloadStoredFile(params: DownloadStoredFileParams): Promise<Buffer> {
+    const path = this.bunny ? this.bunnyPath(params.storageKey, params.url) : null;
+    if (this.bunny && path) {
+      try {
+        return await this.bunny.get(path);
+      } catch (error) {
+        this.logger.warn("Bunny download failed", error);
+      }
+    }
+
     const urls = this.buildDownloadUrls(params);
     if (urls.length === 0) {
       throw new BadGatewayException("Could not download the file.");
@@ -200,7 +307,9 @@ export class CloudinaryService implements OnModuleInit {
 
   private buildDownloadUrls(params: DownloadStoredFileParams): string[] {
     const urls: string[] = [];
-    const parsed = this.parseStorageKey(params.storageKey);
+    const parsed = params.storageKey?.startsWith(`${BUNNY_KEY}:`)
+      ? null
+      : this.parseStorageKey(params.storageKey);
     const format = this.fileFormat(params.fileName, params.mimeType);
 
     if (parsed) {
@@ -272,7 +381,23 @@ export class CloudinaryService implements OnModuleInit {
     }
   }
 
-  async destroyFile(publicId: string, resourceType: string): Promise<void> {
+  async destroyFile(
+    publicId: string,
+    resourceType: string,
+    url = "",
+  ): Promise<void> {
+    const path = this.bunny
+      ? this.bunnyPath(`${resourceType}:${publicId}`, url)
+      : null;
+    if (this.bunny && path) {
+      try {
+        await this.bunny.remove(path);
+      } catch (error) {
+        this.logger.error("Bunny delete failed", error);
+      }
+    }
+    if (resourceType === BUNNY_KEY) return;
+
     const cloudName = this.configService.get<string>("CLOUDINARY_CLOUD_NAME");
     if (!cloudName) return;
 
