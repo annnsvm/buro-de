@@ -15,7 +15,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "meta:test-purchase": "ts-node -r tsconfig-paths/register scripts/send-test-purchase.ts",
-    "backup:cloudinary": "ts-node scripts/backup-cloudinary.ts"
+    "backup:cloudinary": "ts-node scripts/backup-cloudinary.ts",
+    "media:copy-to-bunny": "ts-node scripts/copy-to-bunny.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -40,6 +41,7 @@
     "nodemailer": "^9.0.5",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.5"
   },
   "overrides": {

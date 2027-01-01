@@ -387,6 +387,8 @@ export class QuestionEditorService {
     const uploaded = await this.cloudinary.uploadFile(file.buffer, {
       folder: `practice/${materialId}`,
       publicId: randomUUID(),
+      fileName: file.originalname,
+      mimeType: file.mimetype,
     });
 
     const updated = await this.prisma.practiceElement.update({
@@ -441,6 +443,8 @@ export class QuestionEditorService {
       const uploaded = await this.cloudinary.uploadFile(file.buffer, {
         folder: `practice/${materialId}`,
         publicId: randomUUID(),
+        fileName: file.originalname,
+        mimeType: file.mimetype,
       });
       await this.prisma.practiceElement.update({
         where: { id: element.id },

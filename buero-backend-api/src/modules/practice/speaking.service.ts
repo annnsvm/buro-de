@@ -115,6 +115,8 @@ export class SpeakingService {
     const uploaded = await this.cloudinary.uploadFile(file.buffer, {
       folder: `speaking/${element.materialId}`,
       publicId: randomUUID(),
+      fileName: file.originalname,
+      mimeType: file.mimetype,
     });
 
     const saved = await this.prisma.speakingRecording.upsert({

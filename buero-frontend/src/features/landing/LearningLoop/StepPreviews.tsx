@@ -11,6 +11,7 @@ import {
   Play,
   X,
 } from 'lucide-react';
+import { mediaUrl } from '@/helpers/mediaUrl';
 import AnimatedProgressBar from '../shared/AnimatedProgressBar';
 import VocabularyFlashcard from '../VocabularyDemo/VocabularyFlashcard';
 
@@ -38,8 +39,10 @@ import VocabularyFlashcard from '../VocabularyDemo/VocabularyFlashcard';
  * `landing/lesson-imperativ-v2` і зміни тут номер. Посилання Cloudinary незмінні для
  * кожного public id, тож старий монтаж дограє тому, хто дивиться просто зараз.
  */
-const LESSON_VIDEO_SRC =
-  'https://res.cloudinary.com/cp84c1oz/video/upload/w_1280,c_limit,q_auto/landing/lesson-imperativ-v1.mp4';
+const LESSON_VIDEO_SRC = mediaUrl(
+  'film/lesson-imperativ-v1.mp4',
+  'https://res.cloudinary.com/cp84c1oz/video/upload/w_1280,c_limit,q_auto/landing/lesson-imperativ-v1.mp4',
+);
 
 /** Постер лежить у нас: 30 КБ, і потрібен ще до того, як хтось натисне play. */
 const LESSON_POSTER_SRC = '/assets/film/lesson-imperativ-v1.webp';

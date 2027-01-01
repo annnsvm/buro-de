@@ -4,6 +4,7 @@ import { Check, Volume2 } from 'lucide-react';
 import { Container, Section, SectionTitle, Text, Title } from '@/components/layout';
 import { Icon } from '@/components/ui';
 import { ICON_NAMES } from '@/helpers/iconNames';
+import { mediaUrl } from '@/helpers/mediaUrl';
 import AnimatedProgressBar from '../shared/AnimatedProgressBar';
 import AssetImage from '../shared/AssetImage';
 import Reveal from '../shared/Reveal';
@@ -32,6 +33,12 @@ import Reveal from '../shared/Reveal';
 const CLOUDINARY_BASE = 'https://res.cloudinary.com/cp84c1oz/video/upload';
 const FILM_ID = 'landing/dima-story-v1';
 
+/*
+ * Since December 2026 the same two cuts are also on Bunny, and VITE_MEDIA_URL switches to
+ * them. They are copies of what Cloudinary returned, so the codec string below holds for both.
+ * To publish a new cut there, upload it under a new name and change it here.
+ */
+
 /**
  * In order of preference. The browser plays the first entry whose `type` it understands,
  * so AV1 goes to everything modern and H.264 catches the rest with no gap in between.
@@ -52,10 +59,16 @@ const FILM_ID = 'landing/dima-story-v1';
  */
 const STORY_SOURCES = [
   {
-    src: `${CLOUDINARY_BASE}/vc_av1,q_auto/${FILM_ID}.mp4`,
+    src: mediaUrl(
+      'film/dima-story-v1.av1.mp4',
+      `${CLOUDINARY_BASE}/vc_av1,q_auto/${FILM_ID}.mp4`,
+    ),
     type: 'video/mp4; codecs="av01.0.08M.08"',
   },
-  { src: `${CLOUDINARY_BASE}/q_auto/${FILM_ID}.mp4`, type: 'video/mp4' },
+  {
+    src: mediaUrl('film/dima-story-v1.mp4', `${CLOUDINARY_BASE}/q_auto/${FILM_ID}.mp4`),
+    type: 'video/mp4',
+  },
 ] as const;
 
 /**

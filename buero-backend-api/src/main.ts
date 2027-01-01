@@ -13,6 +13,8 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import cookieParser from "cookie-parser";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { configureHttp } from "./common/http/configure-http";
+import { readBunnyConfig } from "./storage/bunny-storage";
+import { mediaUrlReplacer } from "./storage/media-path";
 import { AUTH_ERROR } from "./modules/auth/auth-error-codes";
 
 async function bootstrap() {
@@ -32,6 +34,21 @@ async function bootstrap() {
    * says, and anyone can send that header.
    */
   app.getHttpAdapter().getInstance().set("trust proxy", 1);
+
+  /**
+   * Files moved from Cloudinary to Bunny; the addresses in the database did not. Every answer
+   * is corrected on its way out instead, so nothing in the database has to be rewritten and
+   * taking the BUNNY_* settings away puts the old addresses back.
+   */
+  const bunny = readBunnyConfig((key) => configService.get<string>(key));
+  const cloudName = configService.get<string>("CLOUDINARY_CLOUD_NAME");
+  if (bunny && cloudName) {
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .set("json replacer", mediaUrlReplacer(cloudName, bunny.cdnUrl));
+  }
+  logger.log(`Media storage: ${bunny ? "Bunny" : "Cloudinary"}`);
 
   /**
    * Never fall back to `origin: true` - with `credentials: true` that reflects whatever
